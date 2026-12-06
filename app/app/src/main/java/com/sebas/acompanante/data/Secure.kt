@@ -138,6 +138,8 @@ var huellaActivada: Boolean
     var alarmasJson: String get() = s.getString("alarmas", "[]") ?: "[]"; set(v) = s.edit().putString("alarmas", v).apply()
     var btNombre: String get() = s.getString("btNom", "") ?: ""; set(v) = s.edit().putString("btNom", v).apply()
     var btDireccion: String get() = s.getString("btDir", "") ?: ""; set(v) = s.edit().putString("btDir", v).apply()
+    /** PR4: volumen máximo del súper despertador solo tras aceptar el aviso (riesgo para el oído y para quien duerma al lado). */
+    var avisoVolumenAceptado: Boolean get() = s.getBoolean("volMaxOk", false); set(v) = s.edit().putBoolean("volMaxOk", v).apply()
 
     /** v2: sesión de Supabase Auth (cifrada). */
     var sbAccess: String get() = s.getString("sbAcc", "") ?: ""; set(v) = s.edit().putString("sbAcc", v).apply()

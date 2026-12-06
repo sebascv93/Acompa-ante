@@ -42,6 +42,7 @@ private data class Pestana(val nombre: String, val icono: Int, val iconoSel: Int
 @Composable
 fun AcompananteApp() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var despertador by rememberSaveable { mutableStateOf(false) }
     val tabs = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
         Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Grupos", 0, 0), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
     val ancho = esAncho(LocalAncho.current)
@@ -50,16 +51,16 @@ fun AcompananteApp() {
     val contenido: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.fillMaxHeight().then(if (ancho) Modifier.widthIn(max = 840.dp) else Modifier).fillMaxWidth()) {
-                when (tab) { 0 -> Inicio(); 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); else -> Ajustes() } }
+                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); else -> Ajustes() } }
         }
     }
     if (ancho) Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         NavigationRail(Modifier.safeDrawingPadding()) {
             Spacer(Modifier.height(12.dp))
-            tabs.forEachIndexed { i, t -> NavigationRailItem(tab == i, { tab = i }, { icono(i) }, label = { Text(t.nombre) }) }
+            tabs.forEachIndexed { i, t -> NavigationRailItem(tab == i, { tab = i; despertador = false }, { icono(i) }, label = { Text(t.nombre) }) }
         }
         Scaffold { pad -> contenido(Modifier.padding(pad)) }
-    } else Scaffold(bottomBar = { NavigationBar { tabs.forEachIndexed { i, t -> NavigationBarItem(tab == i, { tab = i }, { icono(i) }, label = { Text(t.nombre) }) } } }) { pad ->
+    } else Scaffold(bottomBar = { NavigationBar { tabs.forEachIndexed { i, t -> NavigationBarItem(tab == i, { tab = i; despertador = false }, { icono(i) }, label = { Text(t.nombre) }) } } }) { pad ->
         contenido(Modifier.padding(pad))
     }
 }
@@ -72,7 +73,7 @@ fun AcompananteApp() {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(t, Modifier.weight(1f)); Switch(v, f) }
 
 @Composable
-fun Inicio() {
+fun Inicio(onDespertador: () -> Unit = {}) {
     val c = LocalContext.current; val s = remember { Settings(c) }; val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     val tareas by remember { AppDb.get(c).tasks().observe(cuentaActual(c)) }.collectAsState(emptyList())
@@ -89,6 +90,13 @@ fun Inicio() {
                 Text("Con fin:", Modifier.align(Alignment.CenterVertically))
                 listOf("1 h" to 60, "2 h" to 120, "4 h" to 240).forEach { (t, m) -> OutlinedButton({ Avisos.activarSilencio(c, m); tick++ }) { Text(t) } }
             } else if (s.silencioHasta > 0) Text("Termina a las " + java.time.Instant.ofEpochMilli(s.silencioHasta).atZone(ZONA).toLocalTime().withSecond(0).withNano(0), color = Pal.suave)
+        } }
+        item { Seccion("Súper despertador") }
+        item { Tarjeta {
+            val prox = com.sebas.acompanante.alarma.Alarmas.lista(c).filter { it.activa }.minByOrNull { com.sebas.acompanante.alarma.Alarmas.proximo(it) }
+            Text(prox?.let { "Próxima alarma: " + textoProxima(it) } ?: "Sin alarmas activas", fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            Button(onDespertador) { Text("Abrir el despertador") }
         } }
         item { Seccion("Pausa de privacidad") }
         item { Tarjeta {
