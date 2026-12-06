@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun PantallaCambioPassword() {
+    ProteccionCaptura()
     val c = LocalContext.current; val scope = rememberCoroutineScope()
     var nueva by remember { mutableStateOf("") }; var repite by remember { mutableStateOf("") }
     var ocupado by remember { mutableStateOf(false) }
