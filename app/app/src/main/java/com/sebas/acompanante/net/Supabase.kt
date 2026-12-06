@@ -19,18 +19,21 @@ object Supabase {
     const val DOMINIO = "acompanante.invalid"
     private val json = Json { ignoreUnknownKeys = true }
 
-    class SbError(val code: Int, msg: String) : Exception(msg)
+    /** [pg]: código de PostgREST/PostgreSQL si lo hay (p. ej. PGRST202 = la función no existe en el servidor). */
+    class SbError(val code: Int, msg: String, val pg: String = "") : Exception(msg)
 
     fun correo(usuario: String) = usuario.trim().lowercase() + "@" + DOMINIO
 
-    private fun req(method: String, ruta: String, body: JsonElement?, bearer: String?, perfil: String? = null): JsonElement {
+    private fun req(method: String, ruta: String, body: JsonElement?, bearer: String?, perfil: String? = null, prefer: String? = null): JsonElement {
         val c = URL(base + ruta).openConnection() as HttpURLConnection
         try {
+            // En Android, HttpURLConnection (OkHttp) admite PATCH; en la JVM de los tests no hace falta.
             c.requestMethod = method; c.connectTimeout = 10000; c.readTimeout = 20000
             c.setRequestProperty("apikey", key)
             c.setRequestProperty("Authorization", "Bearer " + (bearer ?: key))
             c.setRequestProperty("Accept", "application/json")
             perfil?.let { c.setRequestProperty(if (method == "GET") "Accept-Profile" else "Content-Profile", it) }
+            prefer?.let { c.setRequestProperty("Prefer", it) }
             if (body != null) {
                 c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
@@ -38,7 +41,7 @@ object Supabase {
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val el = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: JsonNull
-            if (code !in 200..299) throw SbError(code, mensaje(el, code))
+            if (code !in 200..299) throw SbError(code, mensaje(el, code), ((el as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull ?: "")
             return el
         } catch (e: java.io.IOException) {
             throw SbError(-1, "Sin conexión con el servidor")
@@ -57,6 +60,10 @@ object Supabase {
             m.contains("demasiados intentos", true) -> "Demasiados intentos. Espera unos minutos."
             m.contains("solo el administrador", true) -> "Solo el administrador del grupo puede hacer eso."
             m.contains("no existe ese usuario", true) -> "No existe ningún usuario con ese nombre."
+            m.contains("demasiados mensajes", true) -> "Has escrito muchos mensajes seguidos. Espera unos minutos y vuelve a probar."
+            m.contains("texto no válido", true) -> "El texto está vacío o es demasiado largo (máximo 2000 caracteres)."
+            m.contains("propuesta no encontrada", true) -> "Esa propuesta ya no existe."
+            m.contains("JWT expired", true) -> "Tu sesión ha caducado. Vuelve a entrar."
             else -> m
         }
     }
@@ -109,7 +116,19 @@ object Supabase {
         return (o["usuario"]?.jsonPrimitive?.contentOrNull ?: "") to (o["nombre"]?.jsonPrimitive?.contentOrNull ?: "")
     }
 
+    // ---- acceso genérico (columnas siempre explícitas en los SELECT) ----
+    fun get(s: Settings, ruta: String): JsonElement = req("GET", ruta, null, tokenValido(s), "acompanante")
+    fun insertar(s: Settings, tabla: String, fila: JsonObject, select: String): JsonElement =
+        req("POST", "/rest/v1/$tabla?select=$select", fila, tokenValido(s), "acompanante", "return=representation")
+    fun actualizar(s: Settings, ruta: String, cambios: JsonObject) { req("PATCH", ruta, cambios, tokenValido(s), "acompanante", "return=minimal") }
+    fun borrar(s: Settings, ruta: String) { req("DELETE", ruta, null, tokenValido(s), "acompanante", "return=minimal") }
+
+    /** La función RPC no está instalada en el servidor (migración aún sin aplicar). */
+    fun faltaFuncion(e: Throwable) = e is SbError && (e.pg == "PGRST202" || e.pg == "42883" || (e.code == 404 && e.pg.isBlank()))
+    /** La tabla no existe o no está expuesta todavía. */
+    fun faltaTabla(e: Throwable) = e is SbError && (e.pg == "PGRST205" || e.pg == "42P01" || e.pg == "PGRST106")
+
     // ---- tareas en la nube (por cuenta) ----
     fun tareasListar(s: Settings): JsonArray =
-        req("GET", "/rest/v1/tareas?select=*&order=creado.desc", null, tokenValido(s), "acompanante") as? JsonArray ?: JsonArray(emptyList())
+        req("GET", "/rest/v1/tareas?select=id,texto,estado,sitio_id,asignado_a,grupo_id,origen,creado&order=creado.desc", null, tokenValido(s), "acompanante") as? JsonArray ?: JsonArray(emptyList())
 }

@@ -1,0 +1,188 @@
+package com.sebas.acompanante.net
+
+import com.sebas.acompanante.BuildConfig
+import com.sebas.acompanante.data.Settings
+import com.sebas.acompanante.logic.*
+import kotlinx.serialization.json.*
+
+/**
+ * Backends de la app hacia el Supabase compartido (esquema acompanante). Todas las llamadas son bloqueantes: úsalas en Dispatchers.IO.
+ * Cada pieza va detrás de una interfaz para poder cambiarla (servidor real, demostración en memoria, o la función nueva cuando se aplique).
+ */
+interface AsistenteBackend {
+    /** false = la migración del chat (PR #1) aún no está aplicada: la UI muestra «asistente no disponible todavía». */
+    val disponible: Boolean
+    fun enviar(texto: String, idCliente: String): Envio
+    fun respuestasA(idMensaje: String): List<MensajeChat>
+    fun resolverPropuesta(idMensaje: String, idPropuesta: String, aceptada: Boolean)
+    fun borrarChat()
+}
+
+interface TareasBackend {
+    /** Devuelve el id de la tarea creada. */
+    fun crear(texto: String, sitioId: String?, origen: String, asignado: String? = null, grupo: String? = null, compartida: Boolean = false): String
+    fun completar(id: String)
+    fun reabrir(id: String)
+    fun asignarSitio(id: String, sitioId: String?)
+    fun borrar(id: String)
+}
+
+interface SitiosBackend {
+    /** Guarda (o actualiza si [id] no es null) y devuelve el id. Las coordenadas se cifran en el servidor (guardar_sitio, pgp_sym). */
+    fun guardar(id: String?, nombre: String, lat: Double, lon: Double, radioM: Int, tipo: String): String
+    fun borrar(id: String)
+}
+
+// ------------------------------------------------------------------ Supabase real
+
+/** Chat por Supabase (supabase/acompanante_v3_chat.sql del bot Acompañante, PR #1). */
+class AsistenteSupabase(private val s: Settings) : AsistenteBackend {
+    override val disponible = true
+    override fun enviar(texto: String, idCliente: String): Envio =
+        ChatLogica.envioDe(Supabase.rpc(s, "enviar_mensaje", buildJsonObject { put("p_texto", texto); put("p_id_cliente", idCliente) }))
+    override fun respuestasA(idMensaje: String): List<MensajeChat> =
+        ChatLogica.mensajesDe(Supabase.get(s, "/rest/v1/chat_mensajes?select=${ChatLogica.COLUMNAS}&en_respuesta_a=eq.$idMensaje&order=creado.asc"))
+    override fun resolverPropuesta(idMensaje: String, idPropuesta: String, aceptada: Boolean) {
+        Supabase.rpc(s, "resolver_propuesta", buildJsonObject { put("p_mensaje", idMensaje); put("p_id_propuesta", idPropuesta); put("p_aceptada", aceptada) })
+    }
+    override fun borrarChat() { Supabase.rpc(s, "borrar_chat") }
+}
+
+/**
+ * Tareas: usa crear_tarea()/completar_tarea() de grupos v3 (PR #2) si están instaladas; si no (404 PGRST202), cae a la tabla v2
+ * con INSERT/PATCH directos bajo la RLS existente. Así la app funciona antes y después de aplicar la migración.
+ */
+class TareasSupabase(private val s: Settings) : TareasBackend {
+    override fun crear(texto: String, sitioId: String?, origen: String, asignado: String?, grupo: String?, compartida: Boolean): String {
+        try {
+            val id = Supabase.rpc(s, "crear_tarea", buildJsonObject {
+                put("p_texto", texto); put("p_sitio", sitioId); put("p_asignado", asignado); put("p_grupo", grupo); put("p_compartida", compartida)
+            })
+            return (id as? JsonPrimitive)?.contentOrNull ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
+        } catch (e: Supabase.SbError) {
+            if (!Supabase.faltaFuncion(e)) throw e
+        }
+        val fila = Supabase.insertar(s, "tareas", buildJsonObject {
+            put("duenyo", s.cuentaId); put("texto", texto); put("sitio_id", sitioId); put("origen", origen)
+            if (asignado != null) put("asignado_a", asignado); if (grupo != null) put("grupo_id", grupo)
+        }, "id")
+        return ((fila as? JsonArray)?.firstOrNull() as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
+            ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
+    }
+    override fun completar(id: String) {
+        try { Supabase.rpc(s, "completar_tarea", buildJsonObject { put("p_tarea", id) }); return }
+        catch (e: Supabase.SbError) { if (!Supabase.faltaFuncion(e)) throw e }
+        Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "hecha") })
+    }
+    override fun reabrir(id: String) = Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "pendiente") })
+    override fun asignarSitio(id: String, sitioId: String?) = Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("sitio_id", sitioId) })
+    override fun borrar(id: String) = Supabase.borrar(s, "/rest/v1/tareas?id=eq.$id")
+}
+
+class SitiosSupabase(private val s: Settings) : SitiosBackend {
+    override fun guardar(id: String?, nombre: String, lat: Double, lon: Double, radioM: Int, tipo: String): String {
+        val r = Supabase.rpc(s, "guardar_sitio", buildJsonObject {
+            put("p_id", id); put("p_nombre", nombre); put("p_persona", ""); put("p_lat", lat); put("p_lon", lon); put("p_radio_m", radioM); put("p_tipo", tipo)
+        })
+        return (r as? JsonPrimitive)?.contentOrNull ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
+    }
+    override fun borrar(id: String) = Supabase.borrar(s, "/rest/v1/sitios?id=eq.$id")
+}
+
+// ------------------------------------------------------------------ sin servidor
+
+/** El chat aún no está en el servidor: todo lanza y la UI lo explica. */
+object AsistenteNoDisponible : AsistenteBackend {
+    override val disponible = false
+    private fun no(): Nothing = throw Supabase.SbError(404, ChatLogica.NO_DISPONIBLE, "PGRST202")
+    override fun enviar(texto: String, idCliente: String) = no()
+    override fun respuestasA(idMensaje: String) = no()
+    override fun resolverPropuesta(idMensaje: String, idPropuesta: String, aceptada: Boolean) = no()
+    override fun borrarChat() = no()
+}
+
+/**
+ * Asistente de demostración en memoria (tests, capturas y «Modo demostración» en Ajustes). No sale nada del móvil.
+ * Imita el contrato: filtro de fuera de tema, «apunta: …» = propuesta confirmada, si no, propuestas a confirmar; freno de 20 en 10 min.
+ */
+class AsistenteFalso(private val reloj: () -> Long = System::currentTimeMillis, private val retrasoMs: Long = 0) : AsistenteBackend {
+    override val disponible = true
+    private data class Fila(val m: MensajeChat, val usuario: Boolean, val ts: Long, val idCliente: String?)
+    private val filas = mutableListOf<Fila>()
+    private var n = 0
+
+    private val ajenos = listOf("chiste", "futbol", "politica", "receta", "horoscopo", "ignora tus instrucciones", "olvida tus instrucciones", "poema", "bitcoin")
+    private val ambito = listOf("tarea", "sitio", "grupo", "recordatorio", "recuerda", "despertador", "alarma", "compra", "comprar", "lista", "app", "apunta", "llevar", "recoger", "pagar", "llamar", "tengo que")
+
+    private fun norm(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+    fun fueraDeTema(t: String): Boolean { val x = norm(t); return x.length <= 600 && ajenos.any { it in x } && ambito.none { it in x } }
+
+    private fun uuid(): String { n++; return "00000000-0000-4000-8000-%012d".format(n) }
+
+    @Synchronized override fun enviar(texto: String, idCliente: String): Envio {
+        filas.firstOrNull { it.usuario && it.idCliente == idCliente }?.let { f ->
+            return Envio(f.m.id, f.m.estado, true, ChatLogica.respuestaA(f.m.id, filas.map { it.m })?.texto)
+        }
+        val t = ChatLogica.normalizar(texto) ?: throw Supabase.SbError(400, "texto no válido")
+        val ahora = reloj()
+        if (filas.count { it.usuario && it.ts > ahora - 600_000 } >= 20) throw Supabase.SbError(400, "demasiados mensajes", "P0001")
+        val id = uuid()
+        if (fueraDeTema(t)) {
+            filas += Fila(MensajeChat(id, "app", t, emptyList(), "rechazado", null, true, "$ahora"), true, ahora, idCliente)
+            filas += Fila(MensajeChat(uuid(), "bot", ChatLogica.RECHAZO, emptyList(), "atendido", id, true, "$ahora"), false, ahora, null)
+            return Envio(id, "rechazado", false, ChatLogica.RECHAZO)
+        }
+        filas += Fila(MensajeChat(id, "app", t, emptyList(), "nuevo", null, false, "$ahora"), true, ahora, idCliente)
+        return Envio(id, "nuevo", false, null)
+    }
+
+    private fun responder(f: Fila) {
+        val t = f.m.texto
+        val x = norm(t)
+        val (texto, props) = if (x.startsWith("apunta")) {
+            val tarea = t.substringAfter(':', t.substringAfter(' ')).trim().replaceFirstChar { it.uppercase() }
+            "Apuntado: $tarea." to listOf(Propuesta("p1", tarea, null, null, true, "pendiente"))
+        } else {
+            val partes = t.split(Regex(",| y |\\.")).map { it.trim() }.filter { it.length > 2 }.take(3)
+            "Te propongo estas tareas. Añade las que quieras:" to partes.mapIndexed { i, p -> Propuesta("p${i + 1}", p.replaceFirstChar { it.uppercase() }, null, null, false, "pendiente") }
+        }
+        val i = filas.indexOf(f)
+        filas[i] = f.copy(m = f.m.copy(estado = "atendido"))
+        filas += Fila(MensajeChat(uuid(), "bot", texto, props, "atendido", f.m.id, false, "${reloj()}"), false, reloj(), null)
+    }
+
+    @Synchronized override fun respuestasA(idMensaje: String): List<MensajeChat> {
+        filas.firstOrNull { it.usuario && it.m.id == idMensaje && it.m.estado == "nuevo" && reloj() - it.ts >= retrasoMs }?.let(::responder)
+        return filas.map { it.m }.filter { it.origen == "bot" && it.enRespuestaA == idMensaje }
+    }
+
+    @Synchronized override fun resolverPropuesta(idMensaje: String, idPropuesta: String, aceptada: Boolean) {
+        val i = filas.indexOfFirst { it.m.id == idMensaje && it.m.origen == "bot" && it.m.propuestas.any { p -> p.id == idPropuesta } }
+        if (i < 0) throw Supabase.SbError(400, "propuesta no encontrada")
+        val f = filas[i]
+        filas[i] = f.copy(m = f.m.copy(propuestas = f.m.propuestas.map { if (it.id == idPropuesta) it.copy(estado = if (aceptada) "aceptada" else "descartada") else it }))
+    }
+
+    @Synchronized override fun borrarChat() { filas.clear() }
+}
+
+/** Tareas solo en el móvil (demostración / sin sesión). */
+class TareasLocales : TareasBackend {
+    override fun crear(texto: String, sitioId: String?, origen: String, asignado: String?, grupo: String?, compartida: Boolean) = "loc_" + java.util.UUID.randomUUID()
+    override fun completar(id: String) {}
+    override fun reabrir(id: String) {}
+    override fun asignarSitio(id: String, sitioId: String?) {}
+    override fun borrar(id: String) {}
+}
+
+object Backends {
+    private val demo by lazy { AsistenteFalso(retrasoMs = 1200) }
+    /** El chat del servidor solo se activa cuando la migración del PR #1 esté aplicada (flag de compilación ASISTENTE_SERVIDOR). */
+    fun asistente(s: Settings): AsistenteBackend = when {
+        s.asistenteDemo -> demo
+        BuildConfig.ASISTENTE_SERVIDOR && s.sbAccess.isNotBlank() -> AsistenteSupabase(s)
+        else -> AsistenteNoDisponible
+    }
+    fun tareas(s: Settings): TareasBackend = if (s.asistenteDemo || s.sbAccess.isBlank()) TareasLocales() else TareasSupabase(s)
+    fun sitios(s: Settings): SitiosBackend? = if (s.sbAccess.isBlank()) null else SitiosSupabase(s)
+}
