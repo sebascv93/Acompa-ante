@@ -43,6 +43,8 @@ private data class Pestana(val nombre: String, val icono: Int, val iconoSel: Int
 fun AcompananteApp() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var despertador by rememberSaveable { mutableStateOf(false) }
+    // Alta con invitación de grupo: abrir directamente en Grupos (allí sale la bienvenida).
+    LaunchedEffect(com.sebas.acompanante.data.Sesion.irAGrupos.value) { if (com.sebas.acompanante.data.Sesion.irAGrupos.value) { tab = 3; despertador = false } }
     val tabs = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
         Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Grupos", 0, 0), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
     val ancho = esAncho(LocalAncho.current)

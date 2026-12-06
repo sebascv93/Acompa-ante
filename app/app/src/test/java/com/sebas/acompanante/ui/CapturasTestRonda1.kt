@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import com.sebas.acompanante.data.AppDb
 import com.sebas.acompanante.data.Secure
@@ -61,4 +63,14 @@ class CapturasTestRonda1 {
 
     @Test @Config(qualifiers = "w900dp-h800dp-land")
     fun ajustesDesplegado() { pantalla(WindowWidthSizeClass.Expanded, true) { Box(Modifier.widthIn(max = 840.dp)) { Ajustes() } }; guardar("43-ajustes-desplegado-oscuro") }
+
+    @Test @Config(qualifiers = "w384dp-h1000dp-port")
+    fun registroPlegado() {
+        // Sin escribir en el campo: el cursor parpadeando impide que Robolectric quede en reposo.
+        regla.mainClock.autoAdvance = false
+        pantalla(WindowWidthSizeClass.Compact, false) { PantallaAcceso() }
+        regla.onNodeWithText("Crear cuenta").performClick()
+        regla.mainClock.advanceTimeBy(500)
+        guardar("44-registro-invitacion-plegado-claro")
+    }
 }

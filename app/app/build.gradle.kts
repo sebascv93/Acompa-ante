@@ -14,7 +14,7 @@ android {
         applicationId = "com.sebas.acompanante"
         minSdk = 26   // Android 8: canales de notificación y AudioFocusRequest; cubre >95 % de móviles
         targetSdk = 37   // Android 17 (móvil de pruebas: Galaxy Z Fold, One UI 9)
-        versionCode = 215
+        versionCode = 216
         versionName = "2.1.0-ronda1"
     }
     buildFeatures { compose = true; buildConfig = true }
