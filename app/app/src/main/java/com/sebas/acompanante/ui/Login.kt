@@ -109,7 +109,7 @@ fun PantallaAcceso() {
         val u = Credenciales.normalizarUsuario(usuario)
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching {
-                if (registro) Supabase.registro(u, pass, codigo.trim(), nombre.trim()) to nombre.trim()
+                if (registro) Supabase.registro(u, pass, Credenciales.normalizarCodigo(codigo), nombre.trim()) to nombre.trim()
                 else Supabase.login(u, pass).let { sb ->
                     // Nombre del perfil (si falla la red, se usa el usuario)
                     val tmp = Settings(c); tmp.sbAccess = sb.access; tmp.sbRefresh = sb.refresh; tmp.sbExpira = sb.expira; tmp.cuentaId = sb.userId
@@ -118,6 +118,7 @@ fun PantallaAcceso() {
             } }
             ocupado = false
             r.onSuccess { (sb, nom) ->
+                if (registro) Sesion.despuesDeRegistro(codigo)
                 pass = ""; pass2 = ""; codigo = ""
                 if (Huella.disponible(c) && !Settings(c).huellaActivada) { Sesion.abrir(c, sb, u, nom, mantener); ofrecerHuella = true }
                 else Sesion.abrir(c, sb, u, nom, mantener)
@@ -145,8 +146,8 @@ fun PantallaAcceso() {
             Spacer(Modifier.height(8.dp))
             CampoPassword(pass2, { pass2 = it }, "Repite la contraseña")
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(codigo, { codigo = it.take(40) }, label = { Text("Código de familia") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                supportingText = { Text("Te lo da el administrador de la familia.") },
+            OutlinedTextField(codigo, { codigo = it.take(40).uppercase() }, label = { Text("Código de familia o invitación") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                supportingText = { Text("El código de familia o la invitación de un grupo (p. ej. ABCD-1234).") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false))
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {

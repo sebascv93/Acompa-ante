@@ -71,7 +71,7 @@ class AsistenteTest {
         val f = AsistenteFalso()
         val a = f.enviar("apunta: pan", "app-1"); val b = f.enviar("apunta: pan", "app-1")
         assertEquals(a.id, b.id); assertTrue(b.duplicado)
-        repeat(19) { f.enviar("tarea $it", "app-x$it") }
+        repeat(AsistenteFalso.LIMITE_10_MIN - 1) { f.enviar("tarea $it", "app-x$it") }   // 10 en total: aún vale
         try { f.enviar("una más", "app-y"); fail() } catch (e: Supabase.SbError) { assertTrue(e.message!!.contains("demasiados")) }
     }
 

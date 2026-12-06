@@ -52,7 +52,10 @@ object Supabase {
         val o = el as? JsonObject
         val m = listOf("msg", "message", "error_description", "error").firstNotNullOfOrNull { k -> (o?.get(k) as? JsonPrimitive)?.contentOrNull } ?: "Error $code"
         return when {
-            m.contains("codigo de familia", true) -> "El código de familia no es válido."
+            m.contains("codigo de familia", true) || m.contains("código de familia", true) || m.contains("invitación no válida", true) ->
+                "El código de familia o la invitación no es válido, ha caducado o ya no le quedan usos."
+            m.contains("Database error saving new user", true) ->
+                "No se ha podido crear la cuenta. Revisa el código de familia o la invitación: puede haber caducado o no quedarle usos."
             m.contains("already registered", true) || m.contains("already been registered", true) -> "Ese usuario ya existe."
             m.contains("Invalid login", true) -> "Usuario o contraseña incorrectos."
             m.contains("Password should", true) -> "La contraseña debe tener al menos 6 caracteres."
@@ -63,6 +66,7 @@ object Supabase {
             // cambiar_sitio_tarea (v3.1)
             m.contains("no autorizado", true) -> "Solo quien creó la tarea puede cambiarle el sitio."
             m.contains("sitio no válido", true) -> "Ese sitio no es tuyo o ya no existe. Elige otro."
+            m.contains("no puedes reabrir una tarea cancelada", true) -> "Esa tarea está cancelada y no se puede reabrir."
             m.contains("la tarea está cancelada", true) -> "Esa tarea está cancelada y no se puede cambiar."
             m.contains("clave caducada", true) -> "Esa clave ha caducado. Pide una nueva al administrador del grupo."
             m.contains("clave sin usos", true) -> "Esa clave ya se ha usado todas las veces. Pide una nueva."
@@ -88,7 +92,7 @@ object Supabase {
         val o = el as? JsonObject ?: throw SbError(-2, "Respuesta no válida del servidor")
         val u = o["user"] as? JsonObject
         val acc = (o["access_token"] as? JsonPrimitive)?.contentOrNull
-            ?: throw SbError(-2, "La cuenta se ha creado pero falta confirmarla. Pide al administrador de la familia que la active.")
+            ?: throw SbError(-2, "La cuenta se ha creado pero falta confirmarla. Pide al administrador de la familia que la active. Si usaste una invitación, entrarás en su grupo al confirmarla.")
         return SesionSb(acc, o["refresh_token"]?.jsonPrimitive?.contentOrNull ?: "",
             u?.get("id")?.jsonPrimitive?.contentOrNull ?: "", System.currentTimeMillis() + ((o["expires_in"] as? JsonPrimitive)?.longOrNull ?: 3600) * 1000)
     }

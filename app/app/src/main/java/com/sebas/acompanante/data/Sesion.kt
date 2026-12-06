@@ -14,6 +14,15 @@ import com.sebas.acompanante.net.Supabase
 object Sesion {
     enum class Estado { SIN_SESION, BLOQUEADA, ABIERTA }
     val estado = mutableStateOf(Estado.SIN_SESION)
+    /** Sube tras un alta: Grupos se recarga (v3.2: con una invitación de grupo, el alta ya te mete en ese grupo). */
+    val gruposVersion = androidx.compose.runtime.mutableIntStateOf(0)
+    /** Tras un alta con invitación de grupo, la app se abre en la pestaña Grupos con un aviso de bienvenida. */
+    val irAGrupos = mutableStateOf(false)
+
+    fun despuesDeRegistro(codigo: String) {
+        gruposVersion.intValue++
+        if (com.sebas.acompanante.logic.Credenciales.pareceInvitacion(codigo)) irAGrupos.value = true
+    }
 
     private fun hayTokens(s: Settings) = s.sbRefresh.isNotBlank() && s.cuentaId.isNotBlank()
 

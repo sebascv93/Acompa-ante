@@ -22,5 +22,12 @@ object Credenciales {
 
     fun errorNombre(n: String): String? = if (n.trim().length !in 1..60) "Escribe tu nombre (máx. 60 caracteres)." else null
 
-    fun errorCodigoFamilia(c: String): String? = if (c.trim().length < 4) "Escribe el código de familia que te ha dado el administrador." else null
+    /** Código de familia o invitación de grupo (v3.2): sin espacios, en mayúsculas y conservando el guion (p. ej. ABCD-1234). */
+    fun normalizarCodigo(c: String) = c.trim().uppercase().replace(Regex("\\s+"), "")
+
+    fun errorCodigoFamilia(c: String): String? = if (normalizarCodigo(c).length < 4)
+        "Escribe el código de familia o la invitación de un grupo (mínimo 4 caracteres)." else null
+
+    /** Las invitaciones de rotar_clave tienen la forma XXXX-XXXX. */
+    fun pareceInvitacion(c: String) = Regex("^[A-Z0-9]{4}-[A-Z0-9]{4}$").matches(normalizarCodigo(c))
 }

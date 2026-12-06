@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sebas.acompanante.data.Settings
+import com.sebas.acompanante.data.Sesion
 import com.sebas.acompanante.logic.*
 import com.sebas.acompanante.net.*
 import com.sebas.acompanante.sensors.Cercania
@@ -72,7 +73,12 @@ fun Grupos() {
         msg = runCatching { withContext(Dispatchers.IO) { f() }; ok }.getOrElse { it.message ?: "Error" }
         recargar()
     }
-    LaunchedEffect(demo) { recargar() }
+    val version = Sesion.gruposVersion.intValue
+    LaunchedEffect(demo, version) {
+        recargar()
+        if (Sesion.irAGrupos.value) { Sesion.irAGrupos.value = false
+            grupos.firstOrNull()?.let { msg = "Ya estás en «${it.nombre}»: entraste con su invitación." } }
+    }
 
     GruposContenido(grupos, invitaciones, sel, { sel = it }, clave?.takeIf { it.first == sel }?.second, msg, cargando, demo, yo = s.cuentaId, a =
         AccionesGrupo(
@@ -172,8 +178,9 @@ private fun DetalleGrupo(g: Grupo, clave: ClaveInvitacion?, a: AccionesGrupo, yo
                 Text(clave.clave, fontFamily = FontFamily.Monospace, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text(if (clave.caduca != null) "Caduca ${GruposLogica.textoHasta(clave.caduca)} · ${clave.usos} usos" else "Clave fija (el servidor aún no tiene claves con caducidad).", color = Pal.suave)
                 Text("Pásala en persona o por un canal privado. Solo se muestra ahora.", color = Pal.suave, style = MaterialTheme.typography.bodySmall)
+                Text(TEXTO_CLAVE_REGISTRO, style = MaterialTheme.typography.bodySmall)
                 TextButton({ portapapeles.setText(AnnotatedString(clave.clave)) }) { Text("Copiar") }
-            } else if (g.claveCaduca != null) Text("Hay una clave activa hasta ${GruposLogica.textoHasta(g.claveCaduca)}" + (g.claveUsos?.let { " ($it usos restantes)" } ?: "") + ".", color = Pal.suave)
+            } else if (g.claveCaduca != null) Text("Hay una clave activa hasta ${GruposLogica.textoHasta(g.claveCaduca)}" + (g.claveUsos?.let { " ($it usos restantes)" } ?: "") + ". " + TEXTO_CLAVE_REGISTRO, color = Pal.suave)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ a.nuevaClave(g) }) { Text("Nueva clave (48 h)") }
                 OutlinedButton({ invitar = true }) { Text("Invitar por usuario") }
@@ -239,3 +246,6 @@ private fun DialogoTexto(titulo: String, etiqueta: String, ayuda: String, onCerr
         dismissButton = { TextButton(onCerrar) { Text("Cancelar") } }, title = { Text(titulo) },
         text = { Column { OutlinedTextField(v, { v = it.take(64) }, label = { Text(etiqueta) }, singleLine = true); Text(ayuda, color = Pal.suave, style = MaterialTheme.typography.bodySmall) } })
 }
+
+/** v3.2: la invitación de un grupo también vale como «código de familia» al crear la cuenta. */
+const val TEXTO_CLAVE_REGISTRO = "Sirve para unirse desde Grupos y también para crear una cuenta nueva: quien la escriba al registrarse entra directamente en este grupo."

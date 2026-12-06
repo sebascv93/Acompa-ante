@@ -16,12 +16,13 @@ class MezclaAlarmas(private val ctx: Context) {
     private var track: AudioTrack? = null
     private var volumenPrevio = -1
 
-    fun empezar(btDireccion: String?) {
+    fun empezar(btDireccion: String?, nivel: Int? = null) {
         if (corriendo) return
         corriendo = true
         val am = ctx.getSystemService(AudioManager::class.java)
         volumenPrevio = am.getStreamVolume(AudioManager.STREAM_ALARM)
-        runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
+        // Nivel decidido por Despertar.volumen (máximo solo con el aviso aceptado). Se restaura al parar.
+        runCatching { am.setStreamVolume(AudioManager.STREAM_ALARM, nivel ?: am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
         val sr = 22050
         val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -71,4 +72,14 @@ class MezclaAlarmas(private val ctx: Context) {
         track = null
         if (volumenPrevio >= 0) runCatching { ctx.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, volumenPrevio, 0) }
     }
+}
+
+/** Salidas de audio conectadas ahora mismo (para elegir el altavoz BT o el del móvil). */
+object Salidas {
+    private val BT = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+    private val AURICULARES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET)
+    fun bluetoothConectadas(am: AudioManager): List<String> = runCatching {
+        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in BT }.map { if (Build.VERSION.SDK_INT >= 28) it.address else "" }
+    }.getOrDefault(emptyList())
+    fun hayAuriculares(am: AudioManager): Boolean = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in AURICULARES } }.getOrDefault(false)
 }
