@@ -1,0 +1,13 @@
+# Orden de los SQL de Acompañante
+
+No ejecutes nada de esto en el proyecto real hasta que Lumi revise la seguridad y Sebas dé el OK.
+
+1. `supabase/acompanante_v2.sql`
+2. `supabase/acompanante_v2_auth_trigger.sql` — alta de perfil al registrarse. Va después de v2.
+3. `supabase/acompanante_v3_grupos.sql` — **siempre después de v2.** Tareas compartidas, grupos, invitaciones y frenos.
+
+El chat (`acompanante_v3_chat.sql`, en la rama `ronda1/bot-canal-chat`) es independiente: puede aplicarse antes o después de v3_grupos. No hace falta para los grupos.
+
+Si se vuelve a ejecutar v2, hay que volver a ejecutar v3_grupos justo después. v2 restaura funciones y políticas que v3 sustituye (`unirse_grupo`, `quitar_miembro`, `anadir_miembro`, `regenerar_clave`, `mis_grupos`, `actualizar_ubicacion`, `tareas_crear`, `tareas_ver`, `tareas_editar`).
+
+Para dejar el esquema otra vez como en v2: `supabase/acompanante_v3_grupos_rollback.sql`. Borra las columnas y las invitaciones de v3. No deshace el chat.

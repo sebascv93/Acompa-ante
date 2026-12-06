@@ -5,8 +5,13 @@
 -- REDEFINE (create or replace / drop+create) objetos de v2, sin editar v2 (ver GRUPOS-LOGICA.md §8):
 --   * función acompanante.actualizar_ubicacion(double precision, double precision)  (misma firma, misma forma de respuesta)
 --   * función acompanante.mis_grupos()                                              (añade campos)
---   * políticas tareas_ver y tareas_editar                                          (añaden las tareas compartidas)
+--   * función acompanante.quitar_miembro(uuid, uuid)                                (misma firma; no deja un grupo sin admin)
+--   * función acompanante.unirse_grupo(text)                                        (misma firma; caducidad, usos y el freno de v2)
+--   * función acompanante.anadir_miembro(uuid, text)                                (misma firma; crea una invitación, no mete al miembro)
+--   * función acompanante.regenerar_clave(uuid)                                     (misma firma; clave fija: borra caducidad y usos)
+--   * políticas tareas_ver, tareas_editar y tareas_crear                            (compartidas, sitio propio y grupo propio)
 -- Si alguna vez se vuelve a ejecutar acompanante_v2.sql, hay que volver a ejecutar este fichero después.
+-- Para volver al estado de v2: supabase/acompanante_v3_grupos_rollback.sql. Orden: supabase/LEEME-ORDEN.md.
 --
 -- Reglas: la posición aproximada NUNCA se devuelve a nadie; ninguna función lee acompanante.secretos ni sitios.pos_cifrada;
 -- el asignado (y los miembros en tareas compartidas) solo pueden cambiar el estado.
@@ -29,6 +34,37 @@ create index if not exists tareas_grupo_idx on acompanante.tareas(grupo_id) wher
 create index if not exists tareas_asignado_idx on acompanante.tareas(asignado_a) where asignado_a is not null;
 create index if not exists tareas_duenyo_idx on acompanante.tareas(duenyo);
 create index if not exists miembros_usuario_idx on acompanante.miembros(usuario_id);
+
+-- Clave de grupo: null y null = clave fija de v2 (crear_grupo / regenerar_clave), sin caducidad ni tope de usos.
+alter table acompanante.grupos add column if not exists clave_caduca timestamptz;
+alter table acompanante.grupos add column if not exists clave_usos_restantes int;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'grupos_clave_usos_chk' and conrelid = 'acompanante.grupos'::regclass) then
+    alter table acompanante.grupos add constraint grupos_clave_usos_chk check (clave_usos_restantes is null or clave_usos_restantes >= 0);
+  end if;
+end $$;
+
+-- Freno de crear_tarea. Tabla aparte: borrar tareas no reinicia el conteo. Sin políticas para authenticated.
+create table if not exists acompanante.tareas_freno (
+  usuario_id uuid not null references acompanante.perfiles(id) on delete cascade,
+  asignado_a uuid,
+  ts timestamptz not null default now()
+);
+create index if not exists tareas_freno_idx on acompanante.tareas_freno(usuario_id, ts);
+create index if not exists tareas_freno_asignado_idx on acompanante.tareas_freno(usuario_id, asignado_a, ts) where asignado_a is not null;
+
+-- Invitación de anadir_miembro: la persona entra solo si acepta.
+create table if not exists acompanante.invitaciones (
+  id uuid primary key default gen_random_uuid(),
+  grupo_id uuid not null references acompanante.grupos(id) on delete cascade,
+  de uuid not null references acompanante.perfiles(id) on delete cascade,
+  para uuid not null references acompanante.perfiles(id) on delete cascade,
+  estado text not null default 'pendiente' check (estado in ('pendiente', 'aceptada', 'rechazada')),
+  creado timestamptz not null default now(),
+  resuelto timestamptz
+);
+create unique index if not exists invitaciones_pendiente_uq on acompanante.invitaciones(grupo_id, para) where estado = 'pendiente';
+create index if not exists invitaciones_para_idx on acompanante.invitaciones(para) where estado = 'pendiente';
 
 -- ================================================================ funciones auxiliares (internas)
 -- ¿Tiene u alguna tarea pendiente «con el grupo» g? (asignada entre u y otro miembro de g, o compartida en g)
@@ -59,6 +95,24 @@ language sql security definer set search_path = acompanante, pg_temp as $$
    where u.usuario_id = p_usuario
      and not exists (select 1 from acompanante.miembros m where m.usuario_id = p_usuario and acompanante.miembro_elegible(p_usuario, m.grupo_id));
 $$;
+
+-- Misma regla para salir_grupo y quitar_miembro: un grupo con gente no se queda sin admin.
+-- Si no queda nadie más, hay que usar borrar_grupo (no se borra el grupo solo).
+create or replace function acompanante.comprobar_salida_admin(p_grupo uuid, p_usuario uuid) returns void
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare rol_u text; otros int; otros_admin int;
+begin
+  select rol into rol_u from acompanante.miembros where grupo_id = p_grupo and usuario_id = p_usuario;
+  if not found then return; end if;
+  select count(*), count(*) filter (where rol = 'admin') into otros, otros_admin
+    from acompanante.miembros where grupo_id = p_grupo and usuario_id <> p_usuario;
+  if otros = 0 then
+    raise exception 'no queda nadie más: usa borrar_grupo';
+  end if;
+  if rol_u = 'admin' and otros_admin = 0 then
+    raise exception 'eres el único administrador: usa transferir_admin antes';
+  end if;
+end $$;
 
 -- ================================================================ triggers de tareas
 -- 1) Coherencia de grupo, asignado y sitio (en INSERT y cuando cambian esas columnas). Vale para cualquier vía.
@@ -93,22 +147,43 @@ drop trigger if exists tareas_validar on acompanante.tareas;
 create trigger tareas_validar before insert or update of duenyo, sitio_id, asignado_a, grupo_id, compartida on acompanante.tareas
   for each row execute function acompanante.tareas_validar();
 
--- 2) Quien no es el dueño solo puede cambiar el estado (pendiente <-> hecha). Se aplica a las escrituras directas de
---    la app (current_user = authenticated). Las funciones SECURITY DEFINER hacen sus propias comprobaciones.
+-- 2) Escrituras directas de la app (current_user = authenticated): nadie cambia duenyo (ni al crear a nombre de otro)
+--    y quien no es el dueño solo pasa de pendiente a hecha o al revés. No reabre una cancelada ni cancela.
+--    Las funciones SECURITY DEFINER hacen sus propias comprobaciones.
 --    NO es security definer a propósito: necesita ver el current_user real.
 create or replace function acompanante.tareas_proteger() returns trigger
 language plpgsql set search_path = acompanante, pg_temp as $$
 begin
-  if current_user in ('authenticated', 'anon') and auth.uid() is distinct from old.duenyo then
-    if (new.duenyo, new.texto, new.sitio_id, new.asignado_a, new.grupo_id, new.compartida, new.origen, new.creado)
-       is distinct from (old.duenyo, old.texto, old.sitio_id, old.asignado_a, old.grupo_id, old.compartida, old.origen, old.creado) then
-      raise exception 'solo puedes cambiar el estado de esta tarea';
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      if new.duenyo is distinct from auth.uid() then
+        raise exception 'no puedes crear una tarea a nombre de otro';
+      end if;
+      return new;
     end if;
-    if new.estado = 'cancelada' and old.estado <> 'cancelada' then
-      raise exception 'solo el dueño puede cancelar la tarea';
+    -- nadie, ni el dueño, cambia el dueño por la vía de la app
+    if new.duenyo is distinct from old.duenyo then
+      raise exception 'no puedes cambiar el dueño de la tarea';
+    end if;
+    if auth.uid() is distinct from old.duenyo then
+      if (new.texto, new.sitio_id, new.asignado_a, new.grupo_id, new.compartida, new.origen, new.creado)
+         is distinct from (old.texto, old.sitio_id, old.asignado_a, old.grupo_id, old.compartida, old.origen, old.creado) then
+        raise exception 'solo puedes cambiar el estado de esta tarea';
+      end if;
+      if new.estado is distinct from old.estado
+         and not ((old.estado = 'pendiente' and new.estado = 'hecha') or (old.estado = 'hecha' and new.estado = 'pendiente')) then
+        if new.estado = 'cancelada' then
+          raise exception 'solo el dueño puede cancelar la tarea';
+        elsif old.estado = 'cancelada' then
+          raise exception 'no puedes reabrir una tarea cancelada';
+        else
+          raise exception 'solo puedes pasar la tarea de pendiente a hecha o al revés';
+        end if;
+      end if;
     end if;
   end if;
-  -- quién y cuándo la completó: lo pone el servidor, no el cliente
+  if tg_op = 'INSERT' then return new; end if;
+  -- quién y cuándo la completó: lo pone el servidor, no el cliente. Una compartida, una sola vez para todo el grupo.
   if new.estado is distinct from old.estado then
     if new.estado = 'hecha' then
       new.completada_por := auth.uid(); new.completada_en := now();
@@ -123,7 +198,7 @@ begin
 end $$;
 
 drop trigger if exists tareas_proteger on acompanante.tareas;
-create trigger tareas_proteger before update on acompanante.tareas
+create trigger tareas_proteger before insert or update on acompanante.tareas
   for each row execute function acompanante.tareas_proteger();
 
 create or replace function acompanante.tareas_alta() returns trigger
@@ -178,12 +253,19 @@ drop policy if exists tareas_editar on acompanante.tareas;
 create policy tareas_editar on acompanante.tareas for update to authenticated
   using (duenyo = auth.uid() or asignado_a = auth.uid() or (compartida and acompanante.es_miembro(grupo_id)))
   with check (duenyo = auth.uid() or asignado_a = auth.uid() or (compartida and acompanante.es_miembro(grupo_id)));
--- tareas_crear y tareas_borrar (solo el dueño) se quedan como en v2; el trigger tareas_validar endurece el alta.
+-- tareas_crear: cierra el hueco del sitio (y del grupo) también en el INSERT directo del chat, no solo en crear_tarea.
+-- tareas_borrar (solo el dueño) se queda como en v2.
+drop policy if exists tareas_crear on acompanante.tareas;
+create policy tareas_crear on acompanante.tareas for insert to authenticated with check (
+  duenyo = auth.uid()
+  and (asignado_a is null or asignado_a = auth.uid() or acompanante.comparten_grupo(asignado_a))
+  and (sitio_id is null or exists (select 1 from acompanante.sitios s where s.id = sitio_id and s.duenyo = auth.uid()))
+  and (grupo_id is null or acompanante.es_miembro(grupo_id)));
 
 -- ================================================================ RPC de tareas
 create or replace function acompanante.crear_tarea(p_texto text, p_sitio uuid, p_asignado uuid, p_grupo uuid, p_compartida boolean)
 returns uuid language plpgsql security definer set search_path = acompanante, pg_temp as $$
-declare yo uuid := auth.uid(); t text := btrim(coalesce(p_texto, '')); asig uuid := p_asignado; nueva uuid;
+declare yo uuid := auth.uid(); t text := btrim(coalesce(p_texto, '')); asig uuid := p_asignado; nueva uuid; pendientes int;
 begin
   if yo is null then raise exception 'sin sesión'; end if;
   if length(t) < 1 or length(t) > 500 then raise exception 'texto no válido'; end if;
@@ -195,6 +277,19 @@ begin
   if p_grupo is not null and not exists (select 1 from acompanante.miembros where grupo_id = p_grupo and usuario_id = yo) then
     raise exception 'no eres miembro de ese grupo';
   end if;
+  -- Frenos (no se reinician al borrar tareas). El INSERT directo del chat no pasa por aquí.
+  perform pg_advisory_xact_lock(hashtext('acompanante.tareas:' || yo::text));
+  delete from acompanante.tareas_freno where usuario_id = yo and ts < now() - interval '2 days';
+  if (select count(*) from acompanante.tareas_freno where usuario_id = yo and ts > now() - interval '1 hour') >= 60 then
+    raise exception 'demasiadas tareas';
+  end if;
+  if asig is not null and (select count(*) from acompanante.tareas_freno
+        where usuario_id = yo and asignado_a = asig and ts > now() - interval '1 day') >= 20 then
+    raise exception 'demasiadas tareas para esa persona';
+  end if;
+  select count(*) into pendientes from acompanante.tareas where duenyo = yo and estado = 'pendiente';
+  if pendientes >= 500 then raise exception 'demasiadas tareas pendientes'; end if;
+  insert into acompanante.tareas_freno(usuario_id, asignado_a) values (yo, asig);
   -- el resto (asignado del grupo, sitio propio) lo comprueba el trigger tareas_validar
   insert into acompanante.tareas(duenyo, texto, sitio_id, asignado_a, grupo_id, compartida, origen)
     values (yo, t, p_sitio, asig, p_grupo, coalesce(p_compartida, false), 'app')
@@ -223,7 +318,9 @@ language sql stable security definer set search_path = acompanante, pg_temp as $
       'id', t.id, 'texto', t.texto, 'estado', t.estado, 'origen', t.origen,
       'relacion', case when t.duenyo = auth.uid() then 'mia' when t.asignado_a = auth.uid() then 'para_mi' else 'grupo' end,
       'duenyo', t.duenyo, 'duenyo_nombre', pd.nombre,
-      'sitio_id', t.sitio_id, 'sitio_nombre', s.nombre,
+      'sitio_id', t.sitio_id,
+      -- relacion grupo: no revelar el sitio privado del dueño (el nombre lo lee esta función, que es definer)
+      'sitio_nombre', case when t.duenyo = auth.uid() or t.asignado_a = auth.uid() then s.nombre end,
       'asignado_a', t.asignado_a, 'asignado_nombre', pa.nombre,
       'grupo_id', t.grupo_id, 'grupo_nombre', g.nombre, 'compartida', t.compartida,
       'completada_por', t.completada_por, 'completada_por_nombre', pc.nombre, 'completada_en', t.completada_en,
@@ -244,25 +341,30 @@ $$;
 -- ================================================================ RPC de grupos
 create or replace function acompanante.salir_grupo(p_grupo uuid) returns void
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
-declare yo uuid := auth.uid(); mi_rol text; otros int; otros_admin int;
+declare yo uuid := auth.uid();
 begin
   if yo is null then raise exception 'sin sesión'; end if;
   perform 1 from acompanante.grupos where id = p_grupo for update;
-  select rol into mi_rol from acompanante.miembros where grupo_id = p_grupo and usuario_id = yo;
-  if not found then raise exception 'no eres miembro de ese grupo'; end if;
-  select count(*), count(*) filter (where rol = 'admin') into otros, otros_admin
-    from acompanante.miembros where grupo_id = p_grupo and usuario_id <> yo;
-  if otros = 0 then
-    -- último miembro: el grupo desaparece
-    update acompanante.tareas set compartida = false where grupo_id = p_grupo and compartida;
-    delete from acompanante.grupos where id = p_grupo;
-    perform acompanante.purgar_ubicacion_si_no_elegible(yo);
+  if not exists (select 1 from acompanante.miembros where grupo_id = p_grupo and usuario_id = yo) then
+    raise exception 'no eres miembro de ese grupo';
+  end if;
+  -- último admin con más gente → transferir_admin; último miembro → borrar_grupo. No se borra solo.
+  perform acompanante.comprobar_salida_admin(p_grupo, yo);
+  delete from acompanante.miembros where grupo_id = p_grupo and usuario_id = yo;   -- miembros_al_salir limpia las tareas
+end $$;
+
+-- Misma firma que v2. Misma comprobación que salir_grupo, también si un admin se expulsa a sí mismo.
+create or replace function acompanante.quitar_miembro(p_grupo uuid, p_usuario_id uuid) returns void
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  perform 1 from acompanante.grupos where id = p_grupo for update;
+  if not (acompanante.es_admin(p_grupo) or p_usuario_id = auth.uid()) then raise exception 'solo el administrador'; end if;
+  if not exists (select 1 from acompanante.miembros where grupo_id = p_grupo and usuario_id = p_usuario_id) then
     return;
   end if;
-  if mi_rol = 'admin' and otros_admin = 0 then
-    raise exception 'eres el único administrador: transfiere la administración antes de salir';
-  end if;
-  delete from acompanante.miembros where grupo_id = p_grupo and usuario_id = yo;   -- miembros_al_salir limpia las tareas
+  perform acompanante.comprobar_salida_admin(p_grupo, p_usuario_id);
+  delete from acompanante.miembros where grupo_id = p_grupo and usuario_id = p_usuario_id;
 end $$;
 
 create or replace function acompanante.transferir_admin(p_grupo uuid, p_usuario uuid) returns void
@@ -308,8 +410,135 @@ begin
   perform acompanante.purgar_ubicacion_si_no_elegible(yo);
 end $$;
 
+-- Invitación de 24 a 72 h y N usos (1–100). La clave en claro se devuelve una sola vez; se guarda el hash.
+-- Sustituye la clave anterior. Las claves fijas (caduca y usos a null) no se tocan hasta que se rote.
+create or replace function acompanante.rotar_clave(p_grupo uuid, p_horas int default 48, p_usos int default 10) returns text
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare clave text; horas int := p_horas; usos int := p_usos;
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  if not acompanante.es_admin(p_grupo) then raise exception 'solo el administrador'; end if;
+  if horas is null then horas := 48; end if;
+  if usos is null then usos := 10; end if;
+  if horas < 24 or horas > 72 then raise exception 'caducidad no válida'; end if;
+  if usos < 1 or usos > 100 then raise exception 'usos no válidos'; end if;
+  clave := acompanante.nueva_clave();
+  update acompanante.grupos
+     set clave_hash = acompanante.hash_clave(clave),
+         clave_pista = right(replace(clave, '-', ''), 2),
+         clave_caduca = now() + make_interval(hours => horas),
+         clave_usos_restantes = usos
+   where id = p_grupo;
+  return clave;
+end $$;
+
+-- Misma firma que v2. Deja otra vez una clave fija: sin caducidad y sin tope de usos.
+create or replace function acompanante.regenerar_clave(p_grupo uuid) returns text
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare clave text;
+begin
+  if not acompanante.es_admin(p_grupo) then raise exception 'solo el administrador'; end if;
+  clave := acompanante.nueva_clave();
+  update acompanante.grupos
+     set clave_hash = acompanante.hash_clave(clave),
+         clave_pista = right(replace(clave, '-', ''), 2),
+         clave_caduca = null,
+         clave_usos_restantes = null
+   where id = p_grupo;
+  return clave;
+end $$;
+
+-- Misma firma que v2. Mantiene el freno de 10 intentos cada 10 min.
+-- clave_caduca / clave_usos_restantes a null (claves ya existentes, crear_grupo y regenerar_clave) = sin caducidad ni tope.
+create or replace function acompanante.unirse_grupo(p_clave text) returns jsonb
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare g acompanante.grupos;
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  if (select count(*) from acompanante.intentos_clave where usuario_id = auth.uid() and ts > now() - interval '10 minutes') >= 10 then
+    raise exception 'demasiados intentos';
+  end if;
+  insert into acompanante.intentos_clave(usuario_id) values (auth.uid());
+  select * into g from acompanante.grupos where clave_hash = acompanante.hash_clave(p_clave) for update;
+  if not found then raise exception 'clave no válida'; end if;
+  -- Quien ya es miembro no consume un uso, aunque la invitación esté agotada o caducada.
+  if exists (select 1 from acompanante.miembros where grupo_id = g.id and usuario_id = auth.uid()) then
+    return jsonb_build_object('id', g.id, 'nombre', g.nombre, 'tipo', g.tipo);
+  end if;
+  if g.clave_caduca is not null and g.clave_caduca <= now() then raise exception 'clave caducada'; end if;
+  if g.clave_usos_restantes is not null and g.clave_usos_restantes < 1 then raise exception 'clave sin usos'; end if;
+  insert into acompanante.miembros(grupo_id, usuario_id) values (g.id, auth.uid());
+  if g.clave_usos_restantes is not null then
+    update acompanante.grupos set clave_usos_restantes = clave_usos_restantes - 1 where id = g.id;
+  end if;
+  return jsonb_build_object('id', g.id, 'nombre', g.nombre, 'tipo', g.tipo);
+end $$;
+
+-- Misma firma que v2. Ya no inserta en miembros: crea una invitación pendiente que la otra persona acepta.
+create or replace function acompanante.anadir_miembro(p_grupo uuid, p_usuario text) returns jsonb
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare yo uuid := auth.uid(); u acompanante.perfiles; inv uuid;
+begin
+  if yo is null then raise exception 'sin sesión'; end if;
+  if not acompanante.es_admin(p_grupo) then raise exception 'solo el administrador'; end if;
+  select * into u from acompanante.perfiles where usuario = lower(trim(p_usuario));
+  if not found then raise exception 'no existe ese usuario'; end if;
+  if exists (select 1 from acompanante.miembros where grupo_id = p_grupo and usuario_id = u.id) then
+    return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'invitacion', null, 'estado', 'ya es miembro');
+  end if;
+  select id into inv from acompanante.invitaciones where grupo_id = p_grupo and para = u.id and estado = 'pendiente';
+  if found then
+    return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'invitacion', inv, 'estado', 'pendiente');
+  end if;
+  begin
+    insert into acompanante.invitaciones(grupo_id, de, para) values (p_grupo, yo, u.id) returning id into inv;
+  exception when unique_violation then
+    select id into inv from acompanante.invitaciones where grupo_id = p_grupo and para = u.id and estado = 'pendiente';
+  end;
+  return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'invitacion', inv, 'estado', 'pendiente');
+end $$;
+
+create or replace function acompanante.mis_invitaciones() returns jsonb
+language plpgsql stable security definer set search_path = acompanante, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', i.id, 'grupo_id', i.grupo_id, 'grupo_nombre', g.nombre, 'grupo_tipo', g.tipo,
+      'de', i.de, 'de_nombre', p.nombre, 'creado', i.creado
+    ) order by i.creado)
+    from acompanante.invitaciones i
+    join acompanante.grupos g on g.id = i.grupo_id
+    join acompanante.perfiles p on p.id = i.de
+    where i.para = auth.uid() and i.estado = 'pendiente'
+  ), '[]'::jsonb);
+end $$;
+
+create or replace function acompanante.aceptar_invitacion(p_invitacion uuid) returns void
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare yo uuid := auth.uid(); inv acompanante.invitaciones;
+begin
+  if yo is null then raise exception 'sin sesión'; end if;
+  select * into inv from acompanante.invitaciones where id = p_invitacion and para = yo for update;
+  if not found then raise exception 'invitación no encontrada'; end if;
+  if inv.estado <> 'pendiente' then raise exception 'invitación ya resuelta'; end if;
+  insert into acompanante.miembros(grupo_id, usuario_id) values (inv.grupo_id, yo) on conflict do nothing;
+  update acompanante.invitaciones set estado = 'aceptada', resuelto = now() where id = inv.id;
+end $$;
+
+create or replace function acompanante.rechazar_invitacion(p_invitacion uuid) returns void
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare yo uuid := auth.uid(); inv acompanante.invitaciones;
+begin
+  if yo is null then raise exception 'sin sesión'; end if;
+  select * into inv from acompanante.invitaciones where id = p_invitacion and para = yo for update;
+  if not found then raise exception 'invitación no encontrada'; end if;
+  if inv.estado <> 'pendiente' then raise exception 'invitación ya resuelta'; end if;
+  update acompanante.invitaciones set estado = 'rechazada', resuelto = now() where id = inv.id;
+end $$;
+
 -- ================================================================ v2 redefinidas
--- mis_grupos(): igual que v2 + mis ajustes de visibilidad (invisible_hasta, solo_con_tareas).
+-- mis_grupos(): igual que v2 + visibilidad. El admin ve además la caducidad y los usos de la clave (nunca la clave).
 create or replace function acompanante.mis_grupos() returns jsonb
 language sql stable security definer set search_path = acompanante, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -317,6 +546,8 @@ language sql stable security definer set search_path = acompanante, pg_temp as $
     'mi_rol', yo.rol, 'comparto_ubicacion', yo.comparte_ubicacion,
     'invisible_hasta', case when yo.invisible_hasta > now() then yo.invisible_hasta end,
     'solo_con_tareas', yo.solo_con_tareas,
+    'clave_caduca', case when yo.rol = 'admin' then g.clave_caduca end,
+    'clave_usos_restantes', case when yo.rol = 'admin' then g.clave_usos_restantes end,
     'miembros', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'usuario', p.usuario, 'nombre', p.nombre, 'rol', m.rol) order by p.nombre), '[]'::jsonb)
                  from acompanante.miembros m join acompanante.perfiles p on p.id = m.usuario_id where m.grupo_id = g.id)
   ) order by g.nombre), '[]'::jsonb)
@@ -369,6 +600,7 @@ begin
     join acompanante.tareas t on t.estado = 'pendiente'
       and ((t.duenyo = yo and t.asignado_a = mo.usuario_id)
            or (t.duenyo = mo.usuario_id and t.asignado_a = yo)
+           -- Fuera de alcance por ahora: una compartida cuyo dueño no es ninguno de los dos no avisa.
            or (t.compartida and t.grupo_id = g.id and t.duenyo in (yo, mo.usuario_id)))
     where my.usuario_id = yo
       and acompanante.miembro_elegible(yo, g.id)
@@ -403,8 +635,14 @@ begin
 end $$;
 
 -- ================================================================ permisos
+alter table acompanante.tareas_freno enable row level security;
+alter table acompanante.invitaciones enable row level security;
+revoke all on acompanante.tareas_freno, acompanante.invitaciones from public, anon, authenticated;
+grant all on acompanante.tareas_freno, acompanante.invitaciones to service_role;
+
 revoke all on function acompanante.tiene_tarea_en_grupo(uuid, uuid), acompanante.miembro_elegible(uuid, uuid),
-  acompanante.purgar_ubicacion_si_no_elegible(uuid), acompanante.tareas_validar(), acompanante.tareas_proteger(),
+  acompanante.purgar_ubicacion_si_no_elegible(uuid), acompanante.comprobar_salida_admin(uuid, uuid),
+  acompanante.tareas_validar(), acompanante.tareas_proteger(),
   acompanante.tareas_alta(), acompanante.miembros_al_salir()
   from public, anon, authenticated;
 
@@ -412,7 +650,9 @@ do $$ declare f text; begin
   foreach f in array array[
     'crear_tarea(text, uuid, uuid, uuid, boolean)', 'completar_tarea(uuid)', 'mis_tareas()', 'salir_grupo(uuid)',
     'transferir_admin(uuid, uuid)', 'borrar_grupo(uuid)', 'fijar_visibilidad(uuid, timestamptz, boolean)',
-    'mis_grupos()', 'actualizar_ubicacion(double precision, double precision)']
+    'mis_grupos()', 'actualizar_ubicacion(double precision, double precision)',
+    'quitar_miembro(uuid, uuid)', 'unirse_grupo(text)', 'anadir_miembro(uuid, text)', 'regenerar_clave(uuid)',
+    'rotar_clave(uuid, integer, integer)', 'mis_invitaciones()', 'aceptar_invitacion(uuid)', 'rechazar_invitacion(uuid)']
   loop
     execute format('revoke all on function acompanante.%s from public, anon', f);
     execute format('grant execute on function acompanante.%s to authenticated', f);
