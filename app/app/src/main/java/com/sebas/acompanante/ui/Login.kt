@@ -123,7 +123,7 @@ fun PantallaAcceso() {
             } }
             ocupado = false
             r.onSuccess { (sb, nom) ->
-                if (registro) { Sesion.despuesDeRegistro(codigo); val st = Settings(c); st.consentVersion = Terminos.VERSION; st.consentFecha = fechaConsent }
+                if (registro) { Sesion.despuesDeRegistro(codigo); val st = Settings(c); st.consentVersion = Terminos.VERSION; st.consentFecha = fechaConsent; com.sebas.acompanante.logic.EstadoOnboarding.de(c).marcarAltaNueva() }
                 pass = ""; pass2 = ""; codigo = ""
                 if (Huella.disponible(c) && !Settings(c).huellaActivada) { Sesion.abrir(c, sb, u, nom, mantener); ofrecerHuella = true }
                 else Sesion.abrir(c, sb, u, nom, mantener)

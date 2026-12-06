@@ -60,6 +60,10 @@ fun AcompananteApp() {
     }
     LaunchedEffect(esAdmin) { if (!esAdmin && tab == 5) tab = 0 }
     val tabs = if (esAdmin) tabsBase + Pestana("Admin", 0, 0) else tabsBase
+    // Asistente de permisos: solo tras un alta nueva (o reabierto a mano desde Ajustes). Las instalaciones que actualizan no lo ven.
+    val onb = remember { com.sebas.acompanante.logic.EstadoOnboarding.de(ctx) }
+    var asistente by rememberSaveable { mutableStateOf(onb.debeLanzarAlArrancar()) }
+    if (asistente) { AsistentePermisos(onTerminar = { onb.terminar(); asistente = false }); return }
     if (panel && esAdmin) { PanelMaestro(onCerrar = { panel = false }); return }
     @Composable fun icono(i: Int) = if (tabs[i].nombre == "Admin") Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.AdminPanelSettings else androidx.compose.material.icons.Icons.Outlined.AdminPanelSettings, null)
         else if (tabs[i].icono == 0) Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.Group else androidx.compose.material.icons.Icons.Outlined.Group, null)
@@ -67,7 +71,7 @@ fun AcompananteApp() {
     val contenido: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.fillMaxHeight().then(if (ancho) Modifier.widthIn(max = 840.dp) else Modifier).fillMaxWidth()) {
-                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); 5 -> if (esAdmin) Admin() else Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null); else -> Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null) } }
+                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); 5 -> if (esAdmin) Admin() else Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null, onRevisarPermisos = { asistente = true }); else -> Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null, onRevisarPermisos = { asistente = true }) } }
         }
     }
     if (ancho) Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -172,7 +176,7 @@ private fun TarjetaSupervision(onPanelMaestro: (() -> Unit)?) {
 }
 
 @Composable
-fun Ajustes(onPanelMaestro: (() -> Unit)? = null) {
+fun Ajustes(onPanelMaestro: (() -> Unit)? = null, onRevisarPermisos: (() -> Unit)? = null) {
     val c = LocalContext.current; val s = remember { Settings(c) }; val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }; tick.let { }
     var codigo by remember { mutableStateOf("") }; var msg by remember { mutableStateOf("") }
@@ -210,6 +214,7 @@ fun Ajustes(onPanelMaestro: (() -> Unit)? = null) {
                 OutlinedButton({ bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) { Text("Permitir siempre") }
             if (!Permisos.microfono(c)) OutlinedButton({ permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }) { Text("Permitir micrófono") }
             if (!Permisos.sinOptimizacionBateria(c)) Text("Si tu móvil cierra la app, quita la optimización de batería. No usamos GPS continuo. Más abajo, en «Batería», tienes los pasos (Samsung).", color = Pal.aviso)
+            if (onRevisarPermisos != null) { Spacer(Modifier.height(8.dp)); Button(onRevisarPermisos) { Text("Revisar permisos y configuración") } }
         } }
         item { Seccion("Canal con el bot") }
         item { Tarjeta {
