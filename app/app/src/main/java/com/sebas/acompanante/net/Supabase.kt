@@ -63,6 +63,7 @@ object Supabase {
             // cambiar_sitio_tarea (v3.1)
             m.contains("no autorizado", true) -> "Solo quien creó la tarea puede cambiarle el sitio."
             m.contains("sitio no válido", true) -> "Ese sitio no es tuyo o ya no existe. Elige otro."
+            m.contains("no puedes reabrir una tarea cancelada", true) -> "Esa tarea está cancelada y no se puede reabrir."
             m.contains("la tarea está cancelada", true) -> "Esa tarea está cancelada y no se puede cambiar."
             m.contains("clave caducada", true) -> "Esa clave ha caducado. Pide una nueva al administrador del grupo."
             m.contains("clave sin usos", true) -> "Esa clave ya se ha usado todas las veces. Pide una nueva."

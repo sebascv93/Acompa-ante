@@ -55,7 +55,11 @@ class AsistenteSupabase(private val s: Settings) : AsistenteBackend {
  * Origen: con v3.1 crear_tarea acepta p_origen ('app'|'chat', por defecto 'app'). Se manda p_origen='chat' cuando la tarea
  * viene del chat; si el servidor aún no conoce ese parámetro (sin v3.1), se reintenta sin él y la tarea queda como 'app'.
  */
-class TareasSupabase(private val ajustes: () -> Settings, private val llamar: (String, JsonObject) -> JsonElement) : TareasBackend {
+class TareasSupabase(
+    private val ajustes: () -> Settings,
+    private val llamar: (String, JsonObject) -> JsonElement,
+    private val parchear: (String, JsonObject) -> Unit = { r, c -> Supabase.actualizar(ajustes(), r, c) },
+) : TareasBackend {
     constructor(s: Settings) : this({ s }, { f, a -> Supabase.rpc(s, f, a) })
     private val s get() = ajustes()
     override fun crear(texto: String, sitioId: String?, origen: String, asignado: String?, grupo: String?, compartida: Boolean): String {
@@ -73,7 +77,14 @@ class TareasSupabase(private val ajustes: () -> Settings, private val llamar: (S
         return (id as? JsonPrimitive)?.contentOrNull ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
     }
     override fun completar(id: String) { llamar("completar_tarea", buildJsonObject { put("p_tarea", id) }) }
-    override fun reabrir(id: String) = Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "pendiente") })
+    /** v3.1: reabrir_tarea. Sin ella en el servidor (PGRST202/404), el PATCH de estado que v3 permite al dueño y al asignado, sin mostrar error. */
+    override fun reabrir(id: String) {
+        try { llamar("reabrir_tarea", buildJsonObject { put("p_tarea", id) }) }
+        catch (e: Supabase.SbError) {
+            if (!Supabase.faltaFuncion(e)) throw e
+            parchear("/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "pendiente") })
+        }
+    }
     /** v3.1: solo por la RPC cambiar_sitio_tarea (el servidor comprueba que eres el dueño y que el sitio es tuyo). Sin UPDATE directo. */
     override fun asignarSitio(id: String, sitioId: String?) {
         try { llamar("cambiar_sitio_tarea", buildJsonObject { put("p_tarea", id); put("p_sitio", sitioId) }) }
@@ -112,9 +123,10 @@ object AsistenteNoDisponible : AsistenteBackend {
 
 /**
  * Asistente de demostración en memoria (tests, capturas y «Modo demostración» en Ajustes). No sale nada del móvil.
- * Imita el contrato: filtro de fuera de tema, «apunta: …» = propuesta confirmada, si no, propuestas a confirmar; freno de 20 en 10 min.
+ * Imita el contrato: filtro de fuera de tema, «apunta: …» = propuesta confirmada, si no, propuestas a confirmar; freno de 10 en 10 min (igual que el servidor).
  */
 class AsistenteFalso(private val reloj: () -> Long = System::currentTimeMillis, private val retrasoMs: Long = 0) : AsistenteBackend {
+    companion object { /** Mismo freno que enviar_mensaje del servidor (PR #1): 10 mensajes cada 10 min. */ const val LIMITE_10_MIN = 10 }
     override val disponible = true
     private data class Fila(val m: MensajeChat, val usuario: Boolean, val ts: Long, val idCliente: String?)
     private val filas = mutableListOf<Fila>()
@@ -134,7 +146,7 @@ class AsistenteFalso(private val reloj: () -> Long = System::currentTimeMillis, 
         }
         val t = ChatLogica.normalizar(texto) ?: throw Supabase.SbError(400, "texto no válido")
         val ahora = reloj()
-        if (filas.count { it.usuario && it.ts > ahora - 600_000 } >= 20) throw Supabase.SbError(400, "demasiados mensajes", "P0001")
+        if (filas.count { it.usuario && it.ts > ahora - 600_000 } >= LIMITE_10_MIN) throw Supabase.SbError(400, "demasiados mensajes", "P0001")
         val id = uuid()
         if (fueraDeTema(t)) {
             filas += Fila(MensajeChat(id, "app", t, emptyList(), "rechazado", null, true, "$ahora"), true, ahora, idCliente)
