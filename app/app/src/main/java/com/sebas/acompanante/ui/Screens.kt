@@ -13,6 +13,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +29,7 @@ import com.sebas.acompanante.*
 import com.sebas.acompanante.data.*
 import com.sebas.acompanante.logic.*
 import com.sebas.acompanante.net.Channel
+import com.sebas.acompanante.net.AdminSupabase
 import com.sebas.acompanante.sensors.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,12 +39,45 @@ import java.time.ZonedDateTime
 
 private val ZONA = ZoneId.of("Europe/Madrid")
 
+private data class Pestana(val nombre: String, val icono: Int, val iconoSel: Int)
+
+/** Navegación adaptable: barra inferior en la pantalla exterior del plegable (Compact); raíl lateral desplegado (Medium/Expanded). */
 @Composable
 fun AcompananteApp() {
-    var tab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Inicio", "Sitios", "Tareas", "Ajustes")
-    Scaffold(bottomBar = { NavigationBar { tabs.forEachIndexed { i, t -> NavigationBarItem(tab == i, { tab = i }, { Text(t.take(1)) }, label = { Text(t) }) } } }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) { when (tab) { 0 -> Inicio(); 1 -> Sitios(); 2 -> Tareas(); else -> Ajustes() } }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var despertador by rememberSaveable { mutableStateOf(false) }
+    // Alta con invitación de grupo: abrir directamente en Grupos (allí sale la bienvenida).
+    LaunchedEffect(com.sebas.acompanante.data.Sesion.irAGrupos.value) { if (com.sebas.acompanante.data.Sesion.irAGrupos.value) { tab = 3; despertador = false } }
+    val tabsBase = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
+        Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Grupos", 0, 0), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
+    val ancho = esAncho(LocalAncho.current)
+    // PR5 + PR7: la pestaña Admin y el panel maestro solo existen si el servidor dice que esta cuenta es el administrador general (es_superadmin()).
+    val ctx = LocalContext.current
+    var esAdmin by remember { mutableStateOf(runCatching { Settings(ctx).esSuperadminCache }.getOrDefault(false)) }
+    var panel by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { runCatching { AdminSupabase(Settings(ctx)).esSuperadmin() } }.onSuccess { esAdmin = it; Settings(ctx).esSuperadminCache = it }
+    }
+    LaunchedEffect(esAdmin) { if (!esAdmin && tab == 5) tab = 0 }
+    val tabs = if (esAdmin) tabsBase + Pestana("Admin", 0, 0) else tabsBase
+    if (panel && esAdmin) { PanelMaestro(onCerrar = { panel = false }); return }
+    @Composable fun icono(i: Int) = if (tabs[i].nombre == "Admin") Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.AdminPanelSettings else androidx.compose.material.icons.Icons.Outlined.AdminPanelSettings, null)
+        else if (tabs[i].icono == 0) Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.Group else androidx.compose.material.icons.Icons.Outlined.Group, null)
+        else Icon(painterResource(if (tab == i) tabs[i].iconoSel else tabs[i].icono), null)
+    val contenido: @Composable (Modifier) -> Unit = { m ->
+        Box(m.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxHeight().then(if (ancho) Modifier.widthIn(max = 840.dp) else Modifier).fillMaxWidth()) {
+                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); 5 -> if (esAdmin) Admin() else Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null); else -> Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null) } }
+        }
+    }
+    if (ancho) Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        NavigationRail(Modifier.safeDrawingPadding()) {
+            Spacer(Modifier.height(12.dp))
+            tabs.forEachIndexed { i, t -> NavigationRailItem(tab == i, { tab = i; despertador = false }, { icono(i) }, label = { Text(t.nombre) }) }
+        }
+        Scaffold { pad -> contenido(Modifier.padding(pad)) }
+    } else Scaffold(bottomBar = { NavigationBar { tabs.forEachIndexed { i, t -> NavigationBarItem(tab == i, { tab = i; despertador = false }, { icono(i) }, label = { Text(t.nombre) }) } } }) { pad ->
+        contenido(Modifier.padding(pad))
     }
 }
 
@@ -48,14 +89,14 @@ fun AcompananteApp() {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(t, Modifier.weight(1f)); Switch(v, f) }
 
 @Composable
-fun Inicio() {
+fun Inicio(onDespertador: () -> Unit = {}) {
     val c = LocalContext.current; val s = remember { Settings(c) }; val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     val tareas by remember { AppDb.get(c).tasks().observe(cuentaActual(c)) }.collectAsState(emptyList())
     val props by produceState(emptyList<Pair<Rutinas.Propuesta, String>>(), tick) { value = Engine.propuestas(c) }
     var guia by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item { Titulo("Hola, Sebas") }
+        item { Titulo("Hola, " + s.cuentaNombre.ifBlank { s.cuentaUsuario }.ifBlank { "de nuevo" }) }
         item { Tarjeta {
             Text(if (s.pausado) "En pausa: ${Pausa.restante(s.pausadoHasta, System.currentTimeMillis())}" else if (s.modoSilencio) "Modo silencio activado" else "Atento a tus sitios", fontWeight = FontWeight.Medium)
             Text(if (s.paired) "Conectado con tu bot" else "Sin emparejar: ve a Ajustes", color = Pal.suave)
@@ -65,6 +106,13 @@ fun Inicio() {
                 Text("Con fin:", Modifier.align(Alignment.CenterVertically))
                 listOf("1 h" to 60, "2 h" to 120, "4 h" to 240).forEach { (t, m) -> OutlinedButton({ Avisos.activarSilencio(c, m); tick++ }) { Text(t) } }
             } else if (s.silencioHasta > 0) Text("Termina a las " + java.time.Instant.ofEpochMilli(s.silencioHasta).atZone(ZONA).toLocalTime().withSecond(0).withNano(0), color = Pal.suave)
+        } }
+        item { Seccion("Súper despertador") }
+        item { Tarjeta {
+            val prox = com.sebas.acompanante.alarma.Alarmas.lista(c).filter { it.activa }.minByOrNull { com.sebas.acompanante.alarma.Alarmas.proximo(it) }
+            Text(prox?.let { "Próxima alarma: " + textoProxima(it) } ?: "Sin alarmas activas", fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            Button(onDespertador) { Text("Abrir el despertador") }
         } }
         item { Seccion("Pausa de privacidad") }
         item { Tarjeta {
@@ -77,7 +125,7 @@ fun Inicio() {
         item { Seccion("Pendiente") }
         val pend = tareas.filter { it.pendiente }
         item { Tarjeta { if (pend.isEmpty()) Text("Nada pendiente") else pend.take(5).forEach { Text("• " + it.texto) } } }
-        item { Text("Las tareas se piden en el chat de Acompañante (app Grok Bot); aquí solo se consultan.", color = Pal.suave, modifier = Modifier.padding(top = 4.dp)) }
+        item { Text("Apunta tareas nuevas en la pestaña Tareas, con el asistente o a mano.", color = Pal.suave, modifier = Modifier.padding(top = 4.dp)) }
         s.parking()?.let { (la, lo, ts) ->
             item { Seccion("Dónde aparqué") }
             item { Tarjeta {
@@ -105,49 +153,26 @@ fun Inicio() {
     }
 }
 
+/** Aviso honesto de supervisión (mi_supervision) y, para el administrador, acceso al panel maestro. */
 @Composable
-fun Sitios() {
-    val c = LocalContext.current; val st = remember { Settings(c) }
-    val sitios by remember { AppDb.get(c).places().observe(cuentaActual(c)) }.collectAsState(emptyList())
-    val tareas by remember { AppDb.get(c).tasks().observe(cuentaActual(c)) }.collectAsState(emptyList())
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item { Titulo("Sitios") }
-        if (sitios.isEmpty()) item { Text("Aún no hay sitios. Pídele a Acompañante en su chat que los apunte.", color = Pal.suave) }
-        items(sitios) { p -> val n = tareas.count { it.idSitio == p.id && it.pendiente }
-            Tarjeta { Text(p.nombre, fontWeight = FontWeight.Medium)
-                Text(listOfNotNull(p.persona.takeIf { it.isNotBlank() }, p.tipo.takeIf { it != "otro" }, if (n > 0) "$n tareas" else "sin tareas", "radio ${p.radioM} m").joinToString(" · "), color = Pal.suave)
-                var par by remember(p.id) { mutableStateOf(p.id in st.parejaSitios) }
-                Interruptor("Avisar a mi pareja al llegar", par) { par = it; st.parejaSitios = if (it) st.parejaSitios + p.id else st.parejaSitios - p.id }
-                var dw by remember(p.id) { mutableIntStateOf(st.dwellMin(p.id)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Permanencia: " + if (dw == 0) "desactivada" else "$dw min", Modifier.weight(1f))
-                    OutlinedButton({ dw = (dw - 1).coerceAtLeast(0); st.setDwellMin(p.id, dw) }) { Text("−") }
-                    OutlinedButton({ dw = (dw + 1).coerceAtMost(30); st.setDwellMin(p.id, dw) }) { Text("+") }
-                } } }
+private fun TarjetaSupervision(onPanelMaestro: (() -> Unit)?) {
+    val c = LocalContext.current
+    var sup by remember { mutableStateOf<Supervisado?>(null) }
+    var cargado by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        sup = withContext(Dispatchers.IO) { runCatching { com.sebas.acompanante.net.SupervisionApi(Settings(c)).miSupervision() }.getOrNull() }
+        cargado = true
     }
+    Text("Te supervisa el administrador", fontWeight = FontWeight.Bold)
+    val cats = sup?.categorias?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "ubicación, tareas, alarmas y alertas"
+    Text("El administrador de la familia puede ver tu $cats en todo momento. No hay modo invisible: tus ajustes de grupo solo afectan a lo que ven otros miembros, no el administrador.", color = Pal.suave, style = MaterialTheme.typography.bodySmall)
+    sup?.ultimaConsulta?.let { Text("Miró tu ficha por última vez: ${MaestroLogica.horaLocal(it)}", color = Pal.suave, style = MaterialTheme.typography.bodySmall) }
+    if (cargado && sup == null) Text("(El detalle de supervisión se mostrará cuando el servidor lo tenga disponible.)", color = Pal.suave, style = MaterialTheme.typography.bodySmall)
+    if (onPanelMaestro != null) { Spacer(Modifier.height(8.dp)); Button(onPanelMaestro) { Text("Abrir panel maestro") } }
 }
 
 @Composable
-fun Tareas() {
-    val c = LocalContext.current; val scope = rememberCoroutineScope()
-    val tareas by remember { AppDb.get(c).tasks().observe(cuentaActual(c)) }.collectAsState(emptyList())
-    val listas by remember { AppDb.get(c).lists().observe() }.collectAsState(emptyList())
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item { Titulo("Tareas") }
-        item { Text("Solo consulta. Las tareas se piden en el chat de Acompañante.", color = Pal.suave) }
-        items(tareas) { Tarjeta { Text(it.texto); Text(it.estado, color = if (it.pendiente) Pal.aviso else Pal.ok) } }
-        if (listas.isNotEmpty()) item { Seccion("Listas fijas") }
-        items(listas) { l -> val its = Listas.itemsDeJson(l.itemsJson)
-            Tarjeta { Text(l.titulo, fontWeight = FontWeight.Medium)
-                its.forEach { it2 -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(it2.hecho, { v -> scope.launch(Dispatchers.IO) { // marca local: persiste entre snapshots
-                        AppDb.get(c).lists().insertAll(listOf(l.copy(itemsJson = Listas.aJson(its.map { x -> if (x.id == it2.id) x.copy(hecho = v) else x })))) } })
-                    Text(it2.texto) } } } }
-    }
-}
-
-@Composable
-fun Ajustes() {
+fun Ajustes(onPanelMaestro: (() -> Unit)? = null) {
     val c = LocalContext.current; val s = remember { Settings(c) }; val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }; tick.let { }
     var codigo by remember { mutableStateOf("") }; var msg by remember { mutableStateOf("") }
@@ -156,6 +181,20 @@ fun Ajustes() {
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         item { Titulo("Ajustes") }
+        item { Seccion("Cuenta") }
+        item { Tarjeta { TarjetaCuenta() } }
+        item { Seccion("Supervisión") }
+        item { Tarjeta { TarjetaSupervision(onPanelMaestro) } }
+        item { Seccion("Aspecto") }
+        item { Tarjeta { TarjetaAspecto() } }
+        item { Seccion("Asistente") }
+        item { Tarjeta {
+            var d by remember { mutableStateOf(s.asistenteDemo) }
+            Interruptor("Modo demostración (respuestas en el móvil, sin servidor)", d) { d = it; s.asistenteDemo = it }
+            Text("Útil mientras el chat del bot no esté aplicado en Supabase. Las respuestas no salen del móvil.", color = Pal.suave)
+        } }
+        item { Seccion("Batería") }
+        item { GuiaBateria("Para sitios, cercanía y alarmas, la app no debe dormir. En Samsung sácala de «Aplicaciones en suspensión» y «en suspensión profunda».", forzarVisible = true) }
         item { Seccion("Permisos") }
         item { Tarjeta {
             fun fila(t: String, ok: Boolean) = t to ok
@@ -170,8 +209,7 @@ fun Ajustes() {
             if (Build.VERSION.SDK_INT >= 29 && Permisos.ubicacion(c) && !Permisos.segundoPlano(c))
                 OutlinedButton({ bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) { Text("Permitir siempre") }
             if (!Permisos.microfono(c)) OutlinedButton({ permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }) { Text("Permitir micrófono") }
-            if (!Permisos.sinOptimizacionBateria(c)) { Text("Si tu móvil cierra la app, quita la optimización de batería. No usamos GPS continuo.", color = Pal.aviso)
-                OutlinedButton({ c.startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text("Quitar optimización") } }
+            if (!Permisos.sinOptimizacionBateria(c)) Text("Si tu móvil cierra la app, quita la optimización de batería. No usamos GPS continuo. Más abajo, en «Batería», tienes los pasos (Samsung).", color = Pal.aviso)
         } }
         item { Seccion("Canal con el bot") }
         item { Tarjeta {

@@ -120,9 +120,13 @@ class MoveCheckWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     }
 }
 
-/** Latido cada 15 min: sin ubicación; recoge acciones diferidas. */
+/** Latido cada 15 min: sin ubicación; recoge acciones diferidas. Antes mira si la cuenta sigue usable. */
 class LatidoWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
-    override suspend fun doWork(): Result { Engine.latido(applicationContext); return Result.success() }
+    override suspend fun doWork(): Result {
+        runCatching { com.sebas.acompanante.net.Supabase.vigilarCuenta(Settings(applicationContext), forzar = true) }
+        Engine.latido(applicationContext)
+        return Result.success()
+    }
 }
 
 /** Resumen nocturno por voz a la hora elegida; se reprograma solo cada día. */
@@ -181,6 +185,7 @@ class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val ev = GeofencingEvent.fromIntent(i) ?: return
         if (ev.hasError()) return
+        if (ev.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER) com.sebas.acompanante.net.Supervisor.alerta(c.applicationContext, "geovalla")
         if (ev.geofenceTransition == Geofence.GEOFENCE_TRANSITION_DWELL) {
             val ids = ev.triggeringGeofences.orEmpty().map { it.requestId }; val app = c.applicationContext
             async { Engine.onDwell(app, ids) }; return

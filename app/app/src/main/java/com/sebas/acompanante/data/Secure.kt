@@ -138,11 +138,29 @@ var huellaActivada: Boolean
     var alarmasJson: String get() = s.getString("alarmas", "[]") ?: "[]"; set(v) = s.edit().putString("alarmas", v).apply()
     var btNombre: String get() = s.getString("btNom", "") ?: ""; set(v) = s.edit().putString("btNom", v).apply()
     var btDireccion: String get() = s.getString("btDir", "") ?: ""; set(v) = s.edit().putString("btDir", v).apply()
+    /** PR4: volumen máximo del súper despertador solo tras aceptar el aviso (riesgo para el oído y para quien duerma al lado). */
+    var avisoVolumenAceptado: Boolean get() = s.getBoolean("volMaxOk", false); set(v) = s.edit().putBoolean("volMaxOk", v).apply()
 
     /** v2: sesión de Supabase Auth (cifrada). */
     var sbAccess: String get() = s.getString("sbAcc", "") ?: ""; set(v) = s.edit().putString("sbAcc", v).apply()
     var sbRefresh: String get() = s.getString("sbRef", "") ?: ""; set(v) = s.edit().putString("sbRef", v).apply()
+    /** PR5: el administrador general restableció la contraseña; hay que cambiarla antes de usar la app. */
+    var debeCambiarPassword: Boolean get() = s.getBoolean("debePass", false); set(v) = s.edit().putBoolean("debePass", v).apply()
+    /** PR5: último valor conocido de es_superadmin() para esta cuenta (evita que la pestaña Admin parpadee o desaparezca sin red). */
+    var esSuperadminCache: Boolean get() = s.getBoolean("esSuper", false); set(v) = s.edit().putBoolean("esSuper", v).apply()
     var sbExpira: Long get() = s.getLong("sbExp", 0); set(v) = s.edit().putLong("sbExp", v).apply()
+
+    /** v3: asistente de Tareas. Demo = respuestas simuladas en el móvil, sin servidor. */
+    var asistenteDemo: Boolean get() = plain.getBoolean("asisDemo", false); set(v) = plain.edit().putBoolean("asisDemo", v).apply()
+    var chatUltimo: String get() = s.getString("chatUlt", "") ?: ""; set(v) = s.edit().putString("chatUlt", v).apply()
+    var chatUltimoTexto: String get() = s.getString("chatUltTxt", "") ?: ""; set(v) = s.edit().putString("chatUltTxt", v).apply()
+    /** v3: la guía de batería de Samsung ya se mostró y el usuario dijo «Hecho». */
+    /** v3: marca de tiempo (ISO) del último aviso de cercanía ya mostrado. */
+    var cercaniaUltimo: String get() = s.getString("cercUlt", "") ?: ""; set(v) = s.edit().putString("cercUlt", v).apply()
+    var guiaBateriaHecha: Boolean get() = plain.getBoolean("guiaBat", false); set(v) = plain.edit().putBoolean("guiaBat", v).apply()
+    /** v3.4: consentimiento de términos aceptado en este móvil (versión aceptada + fecha ISO). */
+    var consentVersion: String get() = s.getString("terminosV", "") ?: ""; set(v) = s.edit().putString("terminosV", v).apply()
+    var consentFecha: String get() = s.getString("terminosF", "") ?: ""; set(v) = s.edit().putString("terminosF", v).apply()
 }
 
 /** Cuenta con sesión abierta en este móvil (para separar tareas y sitios de cada miembro de la familia). */

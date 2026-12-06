@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,25 +9,41 @@ plugins {
 }
 android {
     namespace = "com.sebas.acompanante"
-    compileSdk = 35
+    compileSdk = 37   // Android 17 (plataforma android-37.0)
     defaultConfig {
         applicationId = "com.sebas.acompanante"
         minSdk = 26   // Android 8: canales de notificación y AudioFocusRequest; cubre >95 % de móviles
-        targetSdk = 35
-        versionCode = 200
-        versionName = "2.0.0-debug"
+        targetSdk = 37   // Android 17 (móvil de pruebas: Galaxy Z Fold, One UI 9)
+        versionCode = 218
+        versionName = "2.1.1-combo"
     }
     buildFeatures { compose = true; buildConfig = true }
     // Supabase compartido «Hablamos» (jmsibppfxgotrokgeorm), esquema «acompanante». La clave publicable es PÚBLICA por diseño (RLS protege los datos).
     defaultConfig {
         buildConfigField("String", "SUPABASE_URL", "\"https://jmsibppfxgotrokgeorm.supabase.co\"")
+        // Chat «Asistente» por Supabase (PR #1 del bot). false hasta que Sebas apruebe y se aplique la migración v3 del chat.
+        buildConfigField("boolean", "ASISTENTE_SERVIDOR", (project.findProperty("asistenteServidor") ?: "false").toString())
         buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_0miMq1N3bHRIZBWjs2ZLQw_mPUDjTsQ\"")
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+    // Firma de las APK de prueba: clave PROPIA y persistente, FUERA del repo (para instalar encima sin perder datos).
+    // Se activa con la propiedad Gradle «acompananteFirma» (p. ej. en ~/.gradle/gradle.properties) que apunta a un
+    // keystore.properties con storeFile, storePassword, keyAlias y keyPassword. Sin ella (CI), se usa la clave debug estándar.
+    val firmaProps = (findProperty("acompananteFirma") as String?)?.let { file(it) }?.takeIf { it.isFile }
+        ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+    signingConfigs {
+        if (firmaProps != null) create("pruebas") {
+            storeFile = file(firmaProps.getProperty("storeFile"))
+            storePassword = firmaProps.getProperty("storePassword")
+            keyAlias = firmaProps.getProperty("keyAlias")
+            keyPassword = firmaProps.getProperty("keyPassword")
+        }
+    }
     val canal = "https://35-209-151-232.sslip.io/acompanante"  // URL FIJA (revisión de seguridad): no es editable en Ajustes
     buildTypes {
         debug {
+            if (firmaProps != null) signingConfig = signingConfigs.getByName("pruebas")
             buildConfigField("String", "CHANNEL_URL", "\"$canal\"")
             manifestPlaceholders["cleartext"] = "false"
         }
@@ -42,7 +60,12 @@ android {
             manifestPlaceholders["cleartext"] = "true"
         }
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions { unitTests.isReturnDefaultValues = true; unitTests.isIncludeAndroidResources = true }
+}
+tasks.withType<Test>().configureEach {
+    // Las capturas solo se generan si se pide (-Pcapturas); así la CI y los tests normales no dependen de Robolectric nativo.
+    if (!project.hasProperty("capturas")) exclude("**/CapturasTest*")
+    systemProperty("capturas.dir", layout.buildDirectory.dir("capturas").get().asFile.absolutePath)
 }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
@@ -68,7 +91,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")   // FragmentActivity actual para BiometricPrompt
+    implementation("androidx.compose.material3:material3-window-size-class")   // plegables: WindowSizeClass
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     testImplementation("junit:junit:4.13.2")
+    // Capturas de pantalla en la JVM (Robolectric, gráficos nativos): ./gradlew :app:testDebugUnitTest -Pcapturas
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }
