@@ -60,10 +60,10 @@ fun AcompananteApp() {
     }
     LaunchedEffect(esAdmin) { if (!esAdmin && tab == 5) tab = 0 }
     val tabs = if (esAdmin) tabsBase + Pestana("Admin", 0, 0) else tabsBase
-    // Asistente de permisos: solo la primera vez tras el alta y los términos (o reabierto a mano desde Ajustes).
+    // Asistente de permisos: solo tras un alta nueva (o reabierto a mano desde Ajustes). Las instalaciones que actualizan no lo ven.
     val onb = remember { com.sebas.acompanante.logic.EstadoOnboarding.de(ctx) }
-    var asistente by rememberSaveable { mutableStateOf(!onb.completado) }
-    if (asistente) { AsistentePermisos(onTerminar = { onb.completado = true; asistente = false }); return }
+    var asistente by rememberSaveable { mutableStateOf(onb.debeLanzarAlArrancar()) }
+    if (asistente) { AsistentePermisos(onTerminar = { onb.terminar(); asistente = false }); return }
     if (panel && esAdmin) { PanelMaestro(onCerrar = { panel = false }); return }
     @Composable fun icono(i: Int) = if (tabs[i].nombre == "Admin") Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.AdminPanelSettings else androidx.compose.material.icons.Icons.Outlined.AdminPanelSettings, null)
         else if (tabs[i].icono == 0) Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.Group else androidx.compose.material.icons.Icons.Outlined.Group, null)

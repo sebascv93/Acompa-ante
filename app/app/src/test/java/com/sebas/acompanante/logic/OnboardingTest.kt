@@ -61,9 +61,9 @@ class OnboardingTest {
         assertEquals(Fabricante.OTRO, OnboardingLogica.fabricante("Google")); assertEquals(Fabricante.OTRO, OnboardingLogica.fabricante(null))
         Fabricante.entries.forEach { assertTrue(OnboardingLogica.instrucciones(it).isNotEmpty()) }
     }
-    @Test fun seMuestraSoloLaPrimeraVezOAMano() {
-        assertTrue(OnboardingLogica.debeMostrar(completado = false, reabiertoAMano = false))
-        assertFalse(OnboardingLogica.debeMostrar(completado = true, reabiertoAMano = false))
-        assertTrue(OnboardingLogica.debeMostrar(completado = true, reabiertoAMano = true))
+    @Test fun seMuestraSoloTrasAltaNuevaOReabierto() {
+        assertTrue(OnboardingLogica.debeMostrar(pendienteAlta = true, reabiertoAMano = false))
+        assertFalse(OnboardingLogica.debeMostrar(pendienteAlta = false, reabiertoAMano = false))
+        assertTrue(OnboardingLogica.debeMostrar(pendienteAlta = false, reabiertoAMano = true))
     }
 }

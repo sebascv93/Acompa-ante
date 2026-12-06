@@ -84,17 +84,41 @@ object OnboardingLogica {
             "En Ajustes > Aplicaciones > Acompañante > Batería, elige «Sin restricciones» si aparece.")
     }
 
-    /** Se lanza solo la primera vez (o si se reabre a mano desde Ajustes). */
-    fun debeMostrar(completado: Boolean, reabiertoAMano: Boolean) = !completado || reabiertoAMano
+    /** Solo se lanza tras un alta nueva (o si se reabre a mano desde Ajustes); una instalación que actualiza no lo ve. */
+    fun debeMostrar(pendienteAlta: Boolean, reabiertoAMano: Boolean) = pendienteAlta || reabiertoAMano
 }
 
-/** Flag local «onboarding_completado» (no es un dato sensible: SharedPreferences normales). */
+/**
+ * Estado local del asistente (no es sensible: SharedPreferences normales).
+ * - «onboarding_completado»: ausente en las instalaciones anteriores a esta versión.
+ * - «onboarding_pendiente_alta»: disparador explícito que marca el flujo de registro tras un alta nueva.
+ */
 class EstadoOnboarding(private val prefs: SharedPreferences) {
     var completado: Boolean
         get() = prefs.getBoolean(CLAVE, false)
         set(v) { prefs.edit().putBoolean(CLAVE, v).apply() }
+    val pendienteAlta: Boolean get() = prefs.getBoolean(CLAVE_ALTA, false)
+
+    /** Llamar justo después de un alta nueva exitosa: el asistente saldrá en el primer arranque de esa sesión. */
+    fun marcarAltaNueva() { prefs.edit().putBoolean(CLAVE_ALTA, true).putBoolean(CLAVE, false).apply() }
+
+    /** Al terminar o pulsar «Más tarde»: queda completado y no se repite. */
+    fun terminar() { prefs.edit().putBoolean(CLAVE, true).putBoolean(CLAVE_ALTA, false).apply() }
+
+    /**
+     * Primer arranque de la app tras abrir sesión: ¿hay que lanzar el asistente?
+     * Sí solo si viene de un alta nueva. Si el flag nunca existió y no hay alta (instalación previa que actualiza,
+     * o entrada con una cuenta ya existente), se marca como completado en silencio y no se muestra.
+     */
+    fun debeLanzarAlArrancar(): Boolean {
+        if (pendienteAlta) return true
+        if (!prefs.contains(CLAVE)) prefs.edit().putBoolean(CLAVE, true).apply()
+        return false
+    }
+
     companion object {
         const val CLAVE = "onboarding_completado"
+        const val CLAVE_ALTA = "onboarding_pendiente_alta"
         fun de(c: Context) = EstadoOnboarding(c.getSharedPreferences("onboarding", Context.MODE_PRIVATE))
     }
 }
