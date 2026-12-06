@@ -63,6 +63,10 @@ object Supabase {
             m.contains("demasiados mensajes", true) -> "Has escrito muchos mensajes seguidos. Espera unos minutos y vuelve a probar."
             m.contains("texto no válido", true) -> "El texto está vacío o es demasiado largo (máximo 2000 caracteres)."
             m.contains("propuesta no encontrada", true) -> "Esa propuesta ya no existe."
+            m.contains("propuesta ya resuelta", true) -> "Esa propuesta ya estaba resuelta."
+            m.contains("demasiadas tareas para esa persona", true) -> "Ya le has mandado muchas tareas hoy a esa persona."
+            m.contains("demasiadas tareas pendientes", true) -> "Tienes demasiadas tareas pendientes (máximo 500)."
+            m.contains("demasiadas tareas", true) -> "Has creado muchas tareas seguidas. Espera un poco."
             m.contains("JWT expired", true) -> "Tu sesión ha caducado. Vuelve a entrar."
             else -> m
         }
@@ -118,8 +122,6 @@ object Supabase {
 
     // ---- acceso genérico (columnas siempre explícitas en los SELECT) ----
     fun get(s: Settings, ruta: String): JsonElement = req("GET", ruta, null, tokenValido(s), "acompanante")
-    fun insertar(s: Settings, tabla: String, fila: JsonObject, select: String): JsonElement =
-        req("POST", "/rest/v1/$tabla?select=$select", fila, tokenValido(s), "acompanante", "return=representation")
     fun actualizar(s: Settings, ruta: String, cambios: JsonObject) { req("PATCH", ruta, cambios, tokenValido(s), "acompanante", "return=minimal") }
     fun borrar(s: Settings, ruta: String) { req("DELETE", ruta, null, tokenValido(s), "acompanante", "return=minimal") }
 

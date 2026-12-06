@@ -49,25 +49,21 @@ class AsistenteSupabase(private val s: Settings) : AsistenteBackend {
 }
 
 /**
- * Tareas: usa crear_tarea()/completar_tarea() de grupos v3 (PR #2) si están instaladas; si no (404 PGRST202), cae a la tabla v2
- * con INSERT/PATCH directos bajo la RLS existente. Así la app funciona antes y después de aplicar la migración.
+ * Tareas: se crean SIEMPRE con la RPC crear_tarea() de grupos v3 (PR #2), nunca con INSERT directo (la revisión del SQL retira
+ * el INSERT directo sobre acompanante.tareas para authenticated). Si la función aún no está en el servidor, se avisa y la app
+ * guarda la tarea solo en el móvil. Completar usa completar_tarea() y, si falta, el PATCH de v2.
  */
 class TareasSupabase(private val s: Settings) : TareasBackend {
     override fun crear(texto: String, sitioId: String?, origen: String, asignado: String?, grupo: String?, compartida: Boolean): String {
-        try {
-            val id = Supabase.rpc(s, "crear_tarea", buildJsonObject {
+        val id = try {
+            Supabase.rpc(s, "crear_tarea", buildJsonObject {
                 put("p_texto", texto); put("p_sitio", sitioId); put("p_asignado", asignado); put("p_grupo", grupo); put("p_compartida", compartida)
             })
-            return (id as? JsonPrimitive)?.contentOrNull ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
         } catch (e: Supabase.SbError) {
-            if (!Supabase.faltaFuncion(e)) throw e
+            if (Supabase.faltaFuncion(e)) throw Supabase.SbError(404, "Guardar tareas en el servidor necesita la actualización de grupos (crear_tarea), aún sin aplicar.")
+            throw e
         }
-        val fila = Supabase.insertar(s, "tareas", buildJsonObject {
-            put("duenyo", s.cuentaId); put("texto", texto); put("sitio_id", sitioId); put("origen", origen)
-            if (asignado != null) put("asignado_a", asignado); if (grupo != null) put("grupo_id", grupo)
-        }, "id")
-        return ((fila as? JsonArray)?.firstOrNull() as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
-            ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
+        return (id as? JsonPrimitive)?.contentOrNull ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
     }
     override fun completar(id: String) {
         try { Supabase.rpc(s, "completar_tarea", buildJsonObject { put("p_tarea", id) }); return }
