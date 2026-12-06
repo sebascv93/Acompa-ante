@@ -27,9 +27,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Paquetes explícitos: el valor por defecto de setup-android incluye «tools», que ya no existe en sdkmanager.
       - uses: android-actions/setup-android@v3
-      - name: Plataforma Android 17 (API 37)
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: Tests y APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
