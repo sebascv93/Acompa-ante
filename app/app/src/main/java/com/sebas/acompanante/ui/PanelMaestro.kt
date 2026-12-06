@@ -37,6 +37,7 @@ val mapaRastroOsm: MapaRastro = { modifier, puntos -> MapaRastroOsm(modifier, pu
  */
 @Composable
 fun PanelMaestro(onCerrar: () -> Unit, mapa: MapaRastro = mapaRastroOsm) {
+    ProteccionCaptura()
     val c = LocalContext.current
     val api = remember { SupervisionApi(Settings(c)) }
     var resumen by remember { mutableStateOf<List<ResumenUsuario>?>(null) }
@@ -74,6 +75,7 @@ private fun Cabecera(titulo: String, subtitulo: String?, atras: (() -> Unit)?) =
 
 @Composable
 fun PanelMaestroResumen(usuarios: List<ResumenUsuario>, disponible: Boolean, cargando: Boolean, onUsuario: (String) -> Unit, onCerrar: () -> Unit, mapa: MapaRastro) {
+    ProteccionCaptura()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Cabecera("Panel maestro", "Supervisión de la familia · ${usuarios.size} usuarios", onCerrar) }
@@ -123,6 +125,7 @@ private enum class Pestaña(val titulo: String) { TAREAS("Tareas"), SITIOS("Siti
 
 @Composable
 fun FichaMaestro(ficha: FichaUsuario?, disponible: Boolean, cargando: Boolean, resumen: ResumenUsuario?, onAtras: () -> Unit, mapa: MapaRastro) {
+    ProteccionCaptura()
     val nombre = ficha?.nombre?.ifBlank { ficha.usuario } ?: resumen?.nombre?.ifBlank { resumen.usuario } ?: "Usuario"
     var tab by remember { mutableStateOf(Pestaña.TAREAS) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

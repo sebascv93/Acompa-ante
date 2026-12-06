@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -124,6 +126,7 @@ fun AdminContenido(
     secreto: SecretoAdmin?, ambito: UsuarioAdmin?, funciones: Map<String, Boolean>, resetDisponible: Boolean, yo: String, a: AccionesAdmin,
     ahora: Instant = Instant.now(),
 ) {
+    ProteccionCaptura()
     var consulta by rememberSaveable { mutableStateOf("") }
     var confirmarRotar by remember { mutableStateOf(false) }
     var confirmarActivo by remember { mutableStateOf<Pair<UsuarioAdmin, Boolean>?>(null) }
@@ -169,12 +172,19 @@ fun AdminContenido(
         confirmButton = { TextButton({ confirmarReset = null; a.resetPassword(u) }) { Text("Restablecer") } },
         dismissButton = { TextButton({ confirmarReset = null }) { Text("Cancelar") } }) }
     // La contraseña temporal sale en un diálogo; el código de familia, en su tarjeta.
-    if (secreto != null && seccion != SeccionAdmin.CODIGO) AlertDialog({ a.olvidarSecreto() }, title = { Text(secreto.titulo) },
-        text = { ContenidoSecreto(secreto, a) }, confirmButton = { TextButton(a.olvidarSecreto) { Text("Ya la he anotado") } })
+    // El diálogo es otra ventana: SecureOn, no basta el flag de la Activity.
+    if (secreto != null && seccion != SeccionAdmin.CODIGO) AlertDialog(
+        { a.olvidarSecreto() },
+        title = { Text(secreto.titulo) },
+        text = { ContenidoSecreto(secreto, a) },
+        confirmButton = { TextButton(a.olvidarSecreto) { Text("Ya la he anotado") } },
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+    )
 }
 
 @Composable
 private fun ContenidoSecreto(secreto: SecretoAdmin, a: AccionesAdmin) {
+    ProteccionCaptura()
     val c = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(secreto.valor, Modifier.fillMaxWidth(), fontFamily = FontFamily.Monospace, fontSize = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
