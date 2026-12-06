@@ -120,9 +120,13 @@ class MoveCheckWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     }
 }
 
-/** Latido cada 15 min: sin ubicación; recoge acciones diferidas. */
+/** Latido cada 15 min: sin ubicación; recoge acciones diferidas. Antes mira si la cuenta sigue usable. */
 class LatidoWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
-    override suspend fun doWork(): Result { Engine.latido(applicationContext); return Result.success() }
+    override suspend fun doWork(): Result {
+        runCatching { com.sebas.acompanante.net.Supabase.vigilarCuenta(Settings(applicationContext), forzar = true) }
+        Engine.latido(applicationContext)
+        return Result.success()
+    }
 }
 
 /** Resumen nocturno por voz a la hora elegida; se reprograma solo cada día. */

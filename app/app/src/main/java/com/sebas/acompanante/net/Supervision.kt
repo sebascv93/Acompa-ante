@@ -48,13 +48,13 @@ class SupervisionApi(private val s: Settings) {
 
 /**
  * Enganches de subida en segundo plano. Nunca lanzan: tragan cualquier error (incluido PGRST202/404 y «hay que aceptar
- * los terminos» si el usuario aún no ha aceptado). Sin sesión o en modo demostración, no hacen nada.
+ * los terminos» si el usuario aún no ha aceptado). Sin sesión usable (sin token, demostración o contraseña pendiente), no hacen nada.
  */
 object Supervisor {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private fun api(c: Context): SupervisionApi? {
         val s = Settings(c)
-        if (s.sbAccess.isBlank() || s.asistenteDemo) return null
+        if (!Supabase.sesionUtilizable(s)) return null
         return SupervisionApi(s)
     }
 

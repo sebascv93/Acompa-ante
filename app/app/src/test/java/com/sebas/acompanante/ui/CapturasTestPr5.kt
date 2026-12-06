@@ -49,7 +49,7 @@ class CapturasTestPr5 {
     @Composable private fun contenido(s: SeccionAdmin, secreto: SecretoAdmin? = null, ambito: UsuarioAdmin? = null, f: Map<String, Boolean> = emptyMap(), reset: Boolean = true, msg: String = "") {
         AdminContenido(s, {}, usuarios, false, msg, secreto, ambito, f, reset, "yo", AccionesAdmin(), ahora)
     }
-    private val codigo = SecretoAdmin("Código de familia nuevo", "K7QF-29XM", "El código anterior ya no funciona. Este se enseña solo ahora: cópialo o compártelo antes de salir.", "x")
+    private val codigo = SecretoAdmin("Código de familia nuevo", "K7QF-29XM", AdminLogica.AVISO_CODIGO_NUEVO, "x")
 
     @Test @Config(qualifiers = "w384dp-h860dp-port")
     fun codigoPlegado() { pantalla(WindowWidthSizeClass.Compact, false) { contenido(SeccionAdmin.CODIGO) }; guardar("50-admin-codigo-plegado-claro") }

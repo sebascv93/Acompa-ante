@@ -57,6 +57,10 @@ class AdminLogicaTest {
         assertFalse(AdminLogica.debeCambiarPassword(j("""{"user_metadata":{"debe_cambiar_password":false}}""").jsonObject))
         assertFalse(AdminLogica.debeCambiarPassword(j("""{"user_metadata":{}}""").jsonObject))
         assertFalse(AdminLogica.debeCambiarPassword(null))
+        assertEquals(true, AdminLogica.marcaDebeCambiarPassword(j("""{"user_metadata":{"debe_cambiar_password":"true"}}""").jsonObject))
+        assertEquals(false, AdminLogica.marcaDebeCambiarPassword(j("""{"user_metadata":{"debe_cambiar_password":false}}""").jsonObject))
+        assertNull(AdminLogica.marcaDebeCambiarPassword(j("""{"user_metadata":{}}""").jsonObject))
+        assertNull(AdminLogica.marcaDebeCambiarPassword(null))
     }
     @Test fun resumenDeAcceso() {
         val ahora = Instant.parse("2026-12-06T10:00:00Z")
@@ -67,5 +71,19 @@ class AdminLogicaTest {
     @Test fun textosParaCompartirNoSeTruncan() {
         assertTrue(AdminLogica.textoCompartirCodigo("AB12-CD34").contains("AB12-CD34"))
         assertTrue(AdminLogica.textoCompartirPassword("ana", "Tmp-9x").let { it.contains("Tmp-9x") && it.contains("ana") })
+    }
+    @Test fun elCodigoSeReutilizaYLaRotacionPuedeTardarUnaHora() {
+        val textos = listOf(
+            AdminLogica.textoCompartirCodigo("AB12-CD34"), AdminLogica.CODIGO_SE_REUTILIZA, AdminLogica.AVISO_CODIGO_NUEVO,
+            AdminLogica.ROTACION_PUEDE_TARDAR, AdminLogica.ROTACION_TARDA, AdminLogica.AVISO_PASSWORD, AdminLogica.CONFIRMAR_RESET,
+        )
+        textos.forEach {
+            assertFalse(it.lowercase(), it.lowercase().contains("una sola vez"))
+            assertFalse(it.lowercase(), it.lowercase().contains("unos minutos"))
+            assertFalse(it.lowercase(), it.lowercase().contains("antes de salir"))
+        }
+        assertTrue(AdminLogica.CODIGO_SE_REUTILIZA.contains("varias cuentas"))
+        assertTrue(AdminLogica.ROTACION_TARDA.contains("una hora"))
+        assertTrue(AdminLogica.textoCompartirCodigo("ZZ").contains(AdminLogica.CODIGO_SE_REUTILIZA))
     }
 }
