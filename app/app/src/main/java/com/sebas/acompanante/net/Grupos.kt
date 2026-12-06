@@ -20,7 +20,7 @@ interface GruposBackend {
     fun transferirAdmin(grupo: String, usuarioId: String)
     fun borrar(grupo: String)
     fun compartir(grupo: String, activo: Boolean)
-    fun fijarVisibilidad(grupo: String, hasta: Instant?, soloConTareas: Boolean?)
+    fun fijarSoloConTareas(grupo: String, soloConTareas: Boolean)
     fun misTareas(): List<TareaRemota>
     fun actualizarUbicacion(lat: Double, lon: Double)
     fun misAvisos(desde: String?): List<AvisoCerca>
@@ -58,8 +58,10 @@ class GruposSupabase(private val s: Settings) : GruposBackend {
         rpc("compartir_ubicacion", buildJsonObject { put("p_grupo", grupo); put("p_activo", activo) })
         if (!activo) runCatching { if (misGrupos().none { it.comparto }) rpc("dejar_de_compartir") }
     }
-    override fun fijarVisibilidad(grupo: String, hasta: Instant?, soloConTareas: Boolean?) {
-        v3("«Invisible hasta…»") { rpc("fijar_visibilidad", buildJsonObject { put("p_grupo", grupo); put("p_hasta", hasta?.toString()); put("p_solo_con_tareas", soloConTareas) }) }
+    /** v3.4: ya no hay «invisible». Solo cambia solo_con_tareas (qué ven otros miembros); p_hasta va siempre null. */
+    override fun fijarSoloConTareas(grupo: String, soloConTareas: Boolean) {
+        try { rpc("fijar_visibilidad", buildJsonObject { put("p_grupo", grupo); put("p_hasta", JsonNull); put("p_solo_con_tareas", soloConTareas) }) }
+        catch (e: Supabase.SbError) { if (!Supabase.faltaFuncion(e)) throw e }
     }
     override fun misTareas(): List<TareaRemota> = try { GruposLogica.tareasDe(rpc("mis_tareas"), s.cuentaId) } catch (e: Supabase.SbError) {
         if (!Supabase.faltaFuncion(e)) throw e
@@ -94,7 +96,7 @@ class GruposFalsos(private val yo: String = "yo") : GruposBackend, InvitacionesB
     override fun misGrupos() = grupos.toList()
     override fun crear(nombre: String, tipo: String): Pair<String, String> {
         n++; val id = "g$n"
-        grupos += Grupo(id, nombre, tipo, 300, "admin", false, null, true, listOf(Miembro(yo, "yo", "Yo", "admin")))
+        grupos += Grupo(id, nombre, tipo, 300, "admin", false, true, listOf(Miembro(yo, "yo", "Yo", "admin")))
         return id to "ABCD-EF$n"
     }
     override fun unirse(clave: String): String = throw Supabase.SbError(400, "La clave del grupo no es válida.")
@@ -104,7 +106,7 @@ class GruposFalsos(private val yo: String = "yo") : GruposBackend, InvitacionesB
     override fun transferirAdmin(grupo: String, usuarioId: String) = upd(grupo) { g -> g.copy(miRol = "miembro", miembros = g.miembros.map { m -> m.copy(rol = if (m.id == usuarioId) "admin" else if (m.id == yo) "miembro" else m.rol) }) }
     override fun borrar(grupo: String) { grupos.removeAll { it.id == grupo } }
     override fun compartir(grupo: String, activo: Boolean) = upd(grupo) { it.copy(comparto = activo) }
-    override fun fijarVisibilidad(grupo: String, hasta: Instant?, soloConTareas: Boolean?) = upd(grupo) { it.copy(invisibleHasta = hasta, soloConTareas = soloConTareas ?: it.soloConTareas) }
+    override fun fijarSoloConTareas(grupo: String, soloConTareas: Boolean) = upd(grupo) { it.copy(soloConTareas = soloConTareas) }
     override fun misTareas() = emptyList<TareaRemota>()
     override fun actualizarUbicacion(lat: Double, lon: Double) {}
     override fun misAvisos(desde: String?) = emptyList<AvisoCerca>()

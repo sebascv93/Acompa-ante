@@ -154,6 +154,9 @@ var huellaActivada: Boolean
     /** v3: marca de tiempo (ISO) del último aviso de cercanía ya mostrado. */
     var cercaniaUltimo: String get() = s.getString("cercUlt", "") ?: ""; set(v) = s.edit().putString("cercUlt", v).apply()
     var guiaBateriaHecha: Boolean get() = plain.getBoolean("guiaBat", false); set(v) = plain.edit().putBoolean("guiaBat", v).apply()
+    /** v3.4: consentimiento de términos aceptado en este móvil (versión aceptada + fecha ISO). */
+    var consentVersion: String get() = s.getString("terminosV", "") ?: ""; set(v) = s.edit().putString("terminosV", v).apply()
+    var consentFecha: String get() = s.getString("terminosF", "") ?: ""; set(v) = s.edit().putString("terminosF", v).apply()
 }
 
 /** Cuenta con sesión abierta en este móvil (para separar tareas y sitios de cada miembro de la familia). */

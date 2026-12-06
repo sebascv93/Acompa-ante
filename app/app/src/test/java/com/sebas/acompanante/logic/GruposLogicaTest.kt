@@ -35,24 +35,20 @@ class GruposLogicaTest {
         assertEquals("Luis", i.deNombre); assertEquals("Amigos", i.grupoNombre)
     }
 
-    @Test fun clavesYVisibilidad() {
+    @Test fun clavesYTextoHasta() {
         assertEquals("ABCD-EF12", GruposLogica.normalizarClave(" abcd-ef 12 "))
         assertTrue(GruposLogica.claveValida("abcd-ef12")); assertFalse(GruposLogica.claveValida("ab")); assertFalse(GruposLogica.claveValida("abc;drop"))
+        // textoHasta se sigue usando para la caducidad de las claves de invitación.
         val ahora = ZonedDateTime.of(2026, 12, 6, 23, 30, 0, 0, GruposLogica.ZONA)
-        val m = GruposLogica.invisibleHasta(Invisible.HASTA_MANANA, ahora).atZone(GruposLogica.ZONA)
-        assertEquals(7, m.dayOfMonth); assertEquals(8, m.hour)
-        assertEquals("mañana a las 08:00", GruposLogica.textoHasta(m.toInstant(), ahora))
-        assertEquals("hoy a las 00:30".replace("hoy", "mañana"), GruposLogica.textoHasta(GruposLogica.invisibleHasta(Invisible.UNA_HORA, ahora), ahora))
+        val manana8 = ahora.toLocalDate().plusDays(1).atTime(8, 0).atZone(GruposLogica.ZONA).toInstant()
+        assertEquals("mañana a las 08:00", GruposLogica.textoHasta(manana8, ahora))
     }
 
     @Test fun cuandoMandarPosicion() {
         val g = GruposLogica.gruposDe(Json.parseToJsonElement(json)).single()
-        val ahora = Instant.parse("2026-12-06T10:00:00Z")
-        assertTrue(GruposLogica.debeMandarPosicion(listOf(g), false, false, ahora))
-        assertFalse(GruposLogica.debeMandarPosicion(listOf(g), true, false, ahora))   // pausa de privacidad
-        assertFalse(GruposLogica.debeMandarPosicion(listOf(g), false, true, ahora))   // modo silencio
-        assertFalse(GruposLogica.debeMandarPosicion(listOf(g.copy(comparto = false)), false, false, ahora))   // por defecto no se comparte
-        assertFalse(GruposLogica.debeMandarPosicion(listOf(g.copy(invisibleHasta = ahora.plusSeconds(60))), false, false, ahora))
-        assertTrue(GruposLogica.debeMandarPosicion(listOf(g.copy(invisibleHasta = ahora.minusSeconds(60))), false, false, ahora))
+        assertTrue(GruposLogica.debeMandarPosicion(listOf(g), false, false))
+        assertFalse(GruposLogica.debeMandarPosicion(listOf(g), true, false))   // pausa de privacidad
+        assertFalse(GruposLogica.debeMandarPosicion(listOf(g), false, true))   // modo silencio
+        assertFalse(GruposLogica.debeMandarPosicion(listOf(g.copy(comparto = false)), false, false))   // por defecto no se comparte
     }
 }

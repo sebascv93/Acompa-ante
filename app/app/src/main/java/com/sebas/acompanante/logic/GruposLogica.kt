@@ -8,7 +8,7 @@ import java.time.ZonedDateTime
 data class Miembro(val id: String, val usuario: String, val nombre: String, val rol: String) { val admin get() = rol == "admin" }
 data class Grupo(
     val id: String, val nombre: String, val tipo: String, val radioCercaM: Int, val miRol: String, val comparto: Boolean,
-    val invisibleHasta: Instant?, val soloConTareas: Boolean?, val miembros: List<Miembro>,
+    val soloConTareas: Boolean?, val miembros: List<Miembro>,
     val claveCaduca: Instant? = null, val claveUsos: Int? = null,
 ) { val soyAdmin get() = miRol == "admin" }
 
@@ -23,8 +23,6 @@ data class TareaRemota(
 
 data class AvisoCerca(val id: String, val texto: String, val creado: String)
 
-enum class Invisible(val texto: String) { UNA_HORA("1 hora"), HASTA_MANANA("Hasta mañana"), UNA_SEMANA("1 semana") }
-
 object GruposLogica {
     val ZONA: ZoneId = ZoneId.of("Europe/Madrid")
     private fun JsonObject.txt(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
@@ -36,7 +34,7 @@ object GruposLogica {
         val o = g as? JsonObject ?: return@mapNotNull null
         Grupo(o.txt("id") ?: return@mapNotNull null, o.txt("nombre").orEmpty(), o.txt("tipo") ?: "familia",
             o.txt("radio_cerca_m")?.toIntOrNull() ?: 300, o.txt("mi_rol") ?: "miembro", o.bool("comparto_ubicacion") ?: false,
-            instante(o.txt("invisible_hasta")), o.bool("solo_con_tareas"),
+            o.bool("solo_con_tareas"),
             (o["miembros"] as? JsonArray)?.mapNotNull { m -> (m as? JsonObject)?.let { Miembro(it.txt("id").orEmpty(), it.txt("usuario").orEmpty(), it.txt("nombre").orEmpty(), it.txt("rol") ?: "miembro") } } ?: emptyList(),
             instante(o.txt("clave_caduca")), o.txt("clave_usos_restantes")?.toIntOrNull())
     } ?: emptyList()
@@ -76,12 +74,6 @@ object GruposLogica {
     fun claveValida(c: String) = normalizarClave(c).let { it.length in 6..40 && it.all { ch -> ch.isLetterOrDigit() || ch == '-' } }
     fun nombreValido(n: String) = n.trim().length in 1..60
 
-    fun invisibleHasta(o: Invisible, ahora: ZonedDateTime = ZonedDateTime.now(ZONA)): Instant = when (o) {
-        Invisible.UNA_HORA -> ahora.plusHours(1)
-        Invisible.HASTA_MANANA -> ahora.plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0)
-        Invisible.UNA_SEMANA -> ahora.plusDays(7)
-    }.toInstant()
-
     fun textoHasta(i: Instant, ahora: ZonedDateTime = ZonedDateTime.now(ZONA)): String {
         val z = i.atZone(ZONA)
         val hora = "%02d:%02d".format(z.hour, z.minute)
@@ -92,9 +84,12 @@ object GruposLogica {
         }
     }
 
-    /** ¿Mando mi posición aproximada en esta vuelta (cada ~15 min)? */
-    fun debeMandarPosicion(grupos: List<Grupo>, pausado: Boolean, silencio: Boolean, ahora: Instant = Instant.now()): Boolean =
-        !pausado && !silencio && grupos.any { it.comparto && (it.invisibleHasta == null || !it.invisibleHasta.isAfter(ahora)) }
+    /**
+     * ¿Comparto mi zona con el grupo en esta vuelta (cada ~15 min)? Esto solo decide lo que ven los OTROS miembros.
+     * Ya no existe «invisible»: nadie se oculta del administrador (su visibilidad va por reportar_ubicacion, aparte).
+     */
+    fun debeMandarPosicion(grupos: List<Grupo>, pausado: Boolean, silencio: Boolean): Boolean =
+        !pausado && !silencio && grupos.any { it.comparto }
 
     /** Un admin no puede salir dejando el grupo sin admin si quedan otros miembros. */
     fun puedeSalir(g: Grupo, yo: String): Boolean = !g.soyAdmin || g.miembros.size <= 1 || g.miembros.any { it.admin && it.id != yo }

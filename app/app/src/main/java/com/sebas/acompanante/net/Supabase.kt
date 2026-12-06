@@ -78,6 +78,7 @@ object Supabase {
             m.contains("demasiadas tareas para esa persona", true) -> "Ya le has mandado muchas tareas hoy a esa persona."
             m.contains("demasiadas tareas pendientes", true) -> "Tienes demasiadas tareas pendientes (máximo 500)."
             m.contains("demasiadas tareas", true) -> "Has creado muchas tareas seguidas. Espera un poco."
+            m.contains("hay que aceptar los terminos", true) -> "Tienes que aceptar los términos para crear la cuenta."
             m.contains("JWT expired", true) -> "Tu sesión ha caducado. Vuelve a entrar."
             else -> m
         }
@@ -94,10 +95,19 @@ object Supabase {
             u?.get("id")?.jsonPrimitive?.contentOrNull ?: "", System.currentTimeMillis() + ((o["expires_in"] as? JsonPrimitive)?.longOrNull ?: 3600) * 1000)
     }
 
-    fun registro(usuario: String, password: String, codigoFamilia: String, nombre: String): SesionSb =
+    /**
+     * Alta. v3.4: además de lo de siempre, manda el consentimiento de términos. Sin acepta_terminos la v3.4 del servidor
+     * responde «hay que aceptar los terminos» y no crea la cuenta; por eso el registro de la app exige marcar la casilla.
+     */
+    fun registro(usuario: String, password: String, codigoFamilia: String, nombre: String,
+                 terminosVersion: String, fechaIso: String): SesionSb =
         sesionDe(req("POST", "/auth/v1/signup", buildJsonObject {
             put("email", correo(usuario)); put("password", password)
-            putJsonObject("data") { put("app", "acompanante"); put("usuario", usuario.trim().lowercase()); put("nombre", nombre); put("codigo_familia", codigoFamilia) }
+            putJsonObject("data") {
+                put("app", "acompanante"); put("usuario", usuario.trim().lowercase()); put("nombre", nombre); put("codigo_familia", codigoFamilia)
+                put("acepta_terminos", "1"); put("terminos_version", terminosVersion)
+                putJsonObject("consentimiento_terminos") { put("version", terminosVersion); put("fecha", fechaIso) }
+            }
         }, null))
 
     fun login(usuario: String, password: String): SesionSb =
