@@ -36,7 +36,7 @@ object Sesion {
     fun alArrancar(c: Context) {
         val s = Settings(c)
         val app = c.applicationContext
-        Supabase.alDesactivar = { cuentaDesactivada(app) }
+        Supabase.alDesactivar = { texto -> cerrarPorServidor(app, texto) }
         Supabase.alDebeCambiarPassword = { debeCambiarPassword.value = it }
         debeCambiarPassword.value = s.debeCambiarPassword
         estado.value = when {
@@ -66,14 +66,21 @@ object Sesion {
     /** Tras cambiar la contraseña con éxito. */
     fun contrasenaCambiada(c: Context) { Settings(c).debeCambiarPassword = false; debeCambiarPassword.value = false }
 
-    /** El servidor dijo «cuenta desactivada»: se borra la sesión local (sin pasar por la red de la app) y se avisa en la pantalla de acceso. */
-    fun cuentaDesactivada(c: Context) {
+    /** El servidor dijo «cuenta desactivada»: se borra la sesión local y se avisa en la pantalla de acceso. */
+    fun cuentaDesactivada(c: Context) = cerrarPorServidor(c, Supabase.CUENTA_DESACTIVADA)
+
+    /**
+     * El servidor cerró esta sesión (cuenta desactivada, o v3.6 «sesión cerrada»: reset o desactivación
+     * revocaron el JWT). Se borra en local, también si la llamada venía de un trabajo en segundo plano,
+     * y el aviso queda en la pantalla de acceso.
+     */
+    fun cerrarPorServidor(c: Context, avisoTexto: String) {
         val s = Settings(c)
-        if (s.sbAccess.isBlank() && estado.value == Estado.SIN_SESION) { aviso.value = Supabase.CUENTA_DESACTIVADA; return }
+        if (s.sbAccess.isBlank() && estado.value == Estado.SIN_SESION) { aviso.value = avisoTexto; return }
         val acc = s.sbAccess
         borrarTokens(s); s.huellaActivada = false; s.debeCambiarPassword = false; s.esSuperadminCache = false
         debeCambiarPassword.value = false
-        aviso.value = Supabase.CUENTA_DESACTIVADA
+        aviso.value = avisoTexto
         estado.value = Estado.SIN_SESION
         if (acc.isNotBlank()) Thread { Supabase.salir(acc) }.start()
     }

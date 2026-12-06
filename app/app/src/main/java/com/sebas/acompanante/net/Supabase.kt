@@ -25,13 +25,19 @@ object Supabase {
     class SbError(val code: Int, msg: String, val pg: String = "") : Exception(msg)
 
     const val CUENTA_DESACTIVADA = "Tu cuenta está desactivada. Habla con el administrador."
+    /** v3.6: exigir_sesion_propia lanza «sesión cerrada» (P0001) si el session_id del JWT ya no está en auth.sessions. */
+    const val SESION_CERRADA = "Tu sesión se ha cerrado. Vuelve a entrar."
     const val DEBE_CAMBIAR_PASSWORD = "Tienes que cambiar la contraseña antes de seguir."
-    /** La app lo fija al arrancar (Sesion.cuentaDesactivada): cierra la sesión local y avisa en la pantalla de acceso. */
-    @Volatile var alDesactivar: (() -> Unit)? = null
+    /** La app lo fija al arrancar. Recibe el aviso (cuenta desactivada o sesión cerrada) y cierra la sesión local. */
+    @Volatile var alDesactivar: ((String) -> Unit)? = null
     /** La app lo fija al arrancar: la marca pasó a true (o a false) y la interfaz tiene que enterarse. */
     @Volatile var alDebeCambiarPassword: ((Boolean) -> Unit)? = null
     fun esDesactivada(e: Throwable) = e is SbError && e.message == CUENTA_DESACTIVADA
+    fun esSesionCerrada(e: Throwable) = e is SbError && e.message == SESION_CERRADA
+    /** Cualquiera de los dos: hay que dejar de usar la sesión (también en segundo plano). */
+    fun esFinDeSesion(e: Throwable) = esDesactivada(e) || esSesionCerrada(e)
     fun esDebeCambiar(e: Throwable) = e is SbError && e.message == DEBE_CAMBIAR_PASSWORD
+    internal fun cierraLaSesion(msg: String) = msg == CUENTA_DESACTIVADA || msg == SESION_CERRADA
     private val puerta = Any()
     @Volatile private var ultimaVigiliaMs = 0L
 
@@ -56,8 +62,8 @@ object Supabase {
             val el = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: JsonNull
             if (code !in 200..299) {
                 val msg = mensaje(el, code)
-                // Cuenta desactivada por el administrador general: cualquier llamada lo avisa y la app cierra la sesión (un único sitio para todo).
-                if (msg == CUENTA_DESACTIVADA) alDesactivar?.invoke()
+                // Cuenta desactivada o sesión revocada (v3.6, «sesión cerrada»): cualquier llamada cierra la sesión local. Un único sitio, también en segundo plano.
+                if (cierraLaSesion(msg)) alDesactivar?.invoke(msg)
                 throw SbError(code, msg, ((el as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull ?: "")
             }
             return el
@@ -75,6 +81,7 @@ object Supabase {
             m.contains("Database error saving new user", true) ->
                 "No se ha podido crear la cuenta. Revisa el código de familia o la invitación: puede haber caducado o no quedarle usos."
             m.contains("cuenta desactivada", true) -> CUENTA_DESACTIVADA
+            m.contains("sesión cerrada", true) || m.contains("sesion cerrada", true) -> SESION_CERRADA
             m.contains("already registered", true) || m.contains("already been registered", true) -> "Ese usuario ya existe."
             m.contains("Invalid login", true) -> "Usuario o contraseña incorrectos."
             m.contains("different from the old", true) -> "La contraseña nueva tiene que ser distinta de la actual."
@@ -197,9 +204,9 @@ object Supabase {
     fun vigilarCuenta(s: Settings, forzar: Boolean = false): Boolean {
         if (!sesionUtilizable(s)) return false
         val tok = try { tokenValido(s, vigilar = false) }
-            catch (e: SbError) { return !(esDebeCambiar(e) || esDesactivada(e) || e.code == 401) }
+            catch (e: SbError) { return !(esDebeCambiar(e) || esFinDeSesion(e) || e.code == 401) }
         return try { vigilarCon(s, tok, forzar); true }
-            catch (e: SbError) { !(esDesactivada(e) || esDebeCambiar(e)) }
+            catch (e: SbError) { !(esFinDeSesion(e) || esDebeCambiar(e)) }
     }
 
     /** Perfil propio (usuario y nombre). Si la RLS devuelve 0 filas, se confirma con yo_activo antes de darlo por vacío. */
@@ -215,7 +222,7 @@ object Supabase {
         val el = req("GET", ruta, null, tok, "acompanante")
         if (el is JsonArray && SesionGate.accionTrasSelect(el.size) == SesionGate.AccionSelect.CONFIRMAR_CON_YO_ACTIVO) {
             try { vigilarCon(s, tok, forzar = true) }
-            catch (e: SbError) { if (esDesactivada(e) || esDebeCambiar(e)) throw e }
+            catch (e: SbError) { if (esFinDeSesion(e) || esDebeCambiar(e)) throw e }
         }
         return el
     }
@@ -258,10 +265,10 @@ object Supabase {
             }
             when (consultarYoActivo(token)) {
                 SesionGate.Vigilia.ACTIVA, SesionGate.Vigilia.DESCONOCIDA -> ultimaVigiliaMs = ahora
-                SesionGate.Vigilia.DESACTIVADA -> { ultimaVigiliaMs = 0L; alDesactivar?.invoke(); throw SbError(403, CUENTA_DESACTIVADA) }
+                SesionGate.Vigilia.DESACTIVADA -> { ultimaVigiliaMs = 0L; alDesactivar?.invoke(CUENTA_DESACTIVADA); throw SbError(403, CUENTA_DESACTIVADA) }
             }
         } catch (e: SbError) {
-            if (esDesactivada(e) || esDebeCambiar(e)) throw e
+            if (esFinDeSesion(e) || esDebeCambiar(e)) throw e
             if (e.code == -1 || !forzar) return
             throw e
         }
