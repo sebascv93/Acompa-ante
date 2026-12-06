@@ -31,14 +31,18 @@ Además, en el panel de Supabase: *Settings → API → Exposed schemas* debe in
 Ejecutar `supabase/acompanante_v3_chat.sql` entero (SQL Editor o migración del conector). Es idempotente: se puede repetir.
 Qué crea (solo en el esquema `acompanante`; no toca `public`, `talon`, `menteiq` ni nada existente):
 - tablas `chat_mensajes` y `chat_freno`, índices, RLS y permisos;
-- funciones `enviar_mensaje`, `resolver_propuesta`, `borrar_chat` (app), `bot_pendientes`, `bot_responder`, `bot_responder_b64`, `bot_rechazar` (bot), y las internas `chat_fuera_de_tema`, `chat_normalizar`, `chat_rechazo_texto`, `chat_validar_propuestas`, `chat_avisar_bot`, `limpiar_chat`;
+- funciones `enviar_mensaje`, `resolver_propuesta`, `borrar_chat` (app), `bot_pendientes`, `bot_responder`, `bot_responder_b64`, `bot_rechazar` (bot, vía `service_role`), y las internas `chat_fuera_de_tema`, `chat_normalizar`, `chat_rechazo_texto`, `chat_validar_propuestas`, `chat_avisar_bot`, `chat_enviar_aviso`, `chat_reavisar`, `limpiar_chat`;
 - trigger `chat_mensajes_avisar_bot`;
-- dos filas nuevas en `acompanante.config`: `webhook_bot_cabecera = Authorization` y `webhook_bot_prefijo = 'Bearer '` (sin URL ni clave: el trigger no hace nada todavía);
-- la función `limpiar_chat` (nadie la ejecuta automáticamente). `enviar_mensaje` sigue limpiando los mensajes del propio usuario (más de 30 días y tope de 500 filas).
-No llama a `cron.schedule`, no habilita extensiones ni lee `acompanante.secretos`.
+- `GRANT SELECT` de `chat_mensajes` a `authenticated` (la RLS limita a sus filas; `select *` vale). Los reintentos van en `chat_intentos`, sin acceso para la app;
+- dos filas nuevas en `acompanante.config`: `webhook_bot_cabecera = Authorization` y `webhook_bot_prefijo = 'Bearer '`. `webhook_bot_url` y `webhook_bot_clave` no se insertan y siguen sin configurar: el trigger no hace HTTP todavía;
+- las funciones `limpiar_chat` y `chat_reavisar` (nadie las ejecuta automáticamente). `enviar_mensaje` sigue limpiando los mensajes del propio usuario (más de 30 días y tope de 500 filas).
+No llama a `cron.schedule`, no habilita extensiones ni lee `acompanante.secretos`. El bot sigue usando `bot_pendientes`, `bot_responder`, `bot_responder_b64` y `bot_rechazar`.
 
 ### Opcional. Programar la limpieza diaria
-Solo con el **OK explícito de Sebas**. La migración no lo hace. Ejecutar `supabase/acompanante_v3_chat_cron_opcional.sql` (idempotente). Requiere `pg_cron` y la migración v3 ya aplicada. Crea el trabajo `acompanante_limpiar_chat` (diario, 04:17 UTC) que llama a `acompanante.limpiar_chat()`. Si el trabajo ya existe, no lo duplica. Sin este paso, nadie ejecuta `limpiar_chat()` automáticamente.
+Solo con el **OK explícito de Sebas**. La migración no lo hace. Ejecutar `supabase/acompanante_v3_chat_cron_opcional.sql` (idempotente). Requiere `pg_cron` y la migración v3 ya aplicada. Crea dos trabajos, y no duplica los que ya existan:
+- `acompanante_limpiar_chat` (diario, 04:17 UTC) → `acompanante.limpiar_chat()`;
+- `acompanante_chat_reavisar` (cada 2 minutos) → `acompanante.chat_reavisar()`, que vuelve a avisar los mensajes en `nuevo` de más de 2 minutos.
+Sin este paso, nadie ejecuta esas funciones automáticamente. `webhook_bot_url` y `webhook_bot_clave` siguen sin configurar.
 
 ### 3. 🔒 Pruebas en el proyecto
 `supabase/tests/chat_v3_pruebas.sql` entero. Todo va en `BEGIN … ROLLBACK`: crea 4 usuarios de prueba en `auth.users` (ids fijos `0a0a…`, `0b0b…`, `0c0c…`, `0d0d…`, correo `@acompanante.invalid`, sin `app=acompanante`, así que no salta el alta de perfil) y los deshace. Debe terminar con «TODAS LAS PRUEBAS OK». Las pruebas del webhook (11.x, 12.3) se saltan solas si no hay el `pg_net` simulado de local: en el proyecto real no hacen llamadas.
@@ -82,10 +86,12 @@ Ver la sección «Riesgo de inyección de prompt» de `INSTRUCCIONES-BOT-v2.md`.
 drop trigger if exists chat_mensajes_avisar_bot on acompanante.chat_mensajes;
 drop function if exists acompanante.enviar_mensaje(text, text), acompanante.resolver_propuesta(uuid, text, boolean), acompanante.borrar_chat(),
   acompanante.bot_pendientes(int), acompanante.bot_responder(uuid, text, jsonb), acompanante.bot_responder_b64(text), acompanante.bot_rechazar(uuid),
-  acompanante.chat_avisar_bot(), acompanante.chat_validar_propuestas(uuid, jsonb), acompanante.limpiar_chat(),
+  acompanante.chat_avisar_bot(), acompanante.chat_enviar_aviso(), acompanante.chat_reavisar(),
+  acompanante.chat_validar_propuestas(uuid, jsonb), acompanante.limpiar_chat(),
   acompanante.chat_fuera_de_tema(text), acompanante.chat_normalizar(text), acompanante.chat_rechazo_texto();
-drop table if exists acompanante.chat_freno, acompanante.chat_mensajes;
+drop table if exists acompanante.chat_intentos, acompanante.chat_freno, acompanante.chat_mensajes;
 delete from acompanante.config where clave in ('webhook_bot_url', 'webhook_bot_clave', 'webhook_bot_cabecera', 'webhook_bot_prefijo');
--- Desmontaje del trabajo opcional, solo si se aplicó supabase/acompanante_v3_chat_cron_opcional.sql:
+-- Desmontaje de los trabajos opcionales, solo si se aplicó supabase/acompanante_v3_chat_cron_opcional.sql:
 -- select cron.unschedule('acompanante_limpiar_chat');
+-- select cron.unschedule('acompanante_chat_reavisar');
 ```

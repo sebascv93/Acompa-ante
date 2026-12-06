@@ -11,9 +11,12 @@
 --  * El trigger avisa a la routine del bot con pg_net SOLO si acompanante.config tiene webhook_bot_url y
 --    webhook_bot_clave; el cuerpo es siempre {"evento":"chat_nuevo"} (sin texto del usuario).
 --  * La URL y la clave del webhook NUNCA van en el repo: se rellenan por SQL directo con el OK de Sebas.
---  * Este fichero no programa nada: no llama a cron.schedule. limpiar_chat() queda definida
---    y no la ejecuta nadie automáticamente. La programación diaria está en
+--  * Este fichero no programa nada: no llama a cron.schedule. limpiar_chat() y chat_reavisar()
+--    quedan definidas y no las ejecuta nadie automáticamente. La programación está en
 --    acompanante_v3_chat_cron_opcional.sql y solo se ejecuta con el OK explícito de Sebas.
+--  * authenticated puede hacer SELECT de chat_mensajes, incluido select *. La RLS limita las filas.
+--    Los reintentos del bot están en chat_intentos, sin acceso para la app.
+--  * webhook_bot_url y webhook_bot_clave no se insertan: siguen sin configurar.
 
 -- ---------------------------------------------------------------- tablas
 create table if not exists acompanante.chat_mensajes (
@@ -28,9 +31,8 @@ create table if not exists acompanante.chat_mensajes (
   en_respuesta_a uuid references acompanante.chat_mensajes(id) on delete cascade,
   id_cliente text check (id_cliente ~ '^[A-Za-z0-9_-]{1,64}$'),
   fuera_de_tema boolean not null default false,
-  intentos int not null default 0,
-  creado timestamptz not null default now(),
-  actualizado timestamptz not null default now(),
+  creado timestamptz not null default clock_timestamp(),
+  actualizado timestamptz not null default clock_timestamp(),
   check ((origen = 'app' and tipo = 'mensaje') or (origen = 'bot' and tipo = 'respuesta' and estado = 'atendido'))
 );
 
@@ -47,6 +49,30 @@ create table if not exists acompanante.chat_freno (
   ts timestamptz not null default now()
 );
 create index if not exists chat_freno_idx on acompanante.chat_freno(usuario_id, ts);
+
+-- Reintentos del bot, fuera de chat_mensajes para que select * no los arrastre.
+create table if not exists acompanante.chat_intentos (
+  mensaje_id uuid primary key references acompanante.chat_mensajes(id) on delete cascade,
+  intentos int not null default 0 check (intentos >= 0)
+);
+
+-- Si una aplicación anterior dejó la columna en chat_mensajes, se muda y se quita.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+     where table_schema = 'acompanante' and table_name = 'chat_mensajes' and column_name = 'intentos'
+  ) then
+    insert into acompanante.chat_intentos(mensaje_id, intentos)
+    select id, intentos from acompanante.chat_mensajes
+    on conflict (mensaje_id) do update set intentos = excluded.intentos;
+    alter table acompanante.chat_mensajes drop column intentos;
+  end if;
+end $$;
+
+alter table acompanante.chat_mensajes
+  alter column creado set default clock_timestamp(),
+  alter column actualizado set default clock_timestamp();
 
 -- Valores por defecto de la cabecera del webhook (la URL y la clave NO se insertan aquí).
 insert into acompanante.config(clave, valor) values
@@ -76,7 +102,8 @@ declare
   n text;
   ambito constant text := '\m(tareas?|sitios?|grupos?|record[a-z0-9_]*|recuerd[a-z0-9_]*|alarmas?|despert[a-z0-9_]*|acompanante|compras?|comprar|'
     || 'familia[a-z0-9_]*|amigos?|avis[a-z0-9_]*|aparca[a-z0-9_]*|ubicaci[a-z0-9_]*|mapa|radio|pendiente[a-z0-9_]*|lista[a-z0-9_]*|app|aplicaci[a-z0-9_]*|'
-    || 'huella|sesion|tema|bluetooth|cercan[a-z0-9_]*|cerca|super[a-z0-9_]*)\M';
+    || 'huella|sesion|tema|bluetooth|cercan[a-z0-9_]*|cerca|super[a-z0-9_]*|'
+    || 'apunt[a-z0-9_]*|anot[a-z0-9_]*|anad[a-z0-9_]*)\M';
   ajeno constant text := '(\m(escribe|escribeme|redacta|hazme|genera|traduce|resume|resumeme|programa|codifica)\M.{0,40}\m(poema|poesia|cuento|historia|'
     || 'ensayo|redaccion|codigo|script|programa|cancion|chiste|carta)\M)'
     || '|\m(chiste|acertijo|horoscopo|politica|elecciones|futbol|partido de|noticias|actualidad|pelicula|serie de tv|'
@@ -95,7 +122,7 @@ create or replace function acompanante.limpiar_chat() returns int
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
 declare n int;
 begin
-  delete from acompanante.chat_mensajes where creado < now() - interval '30 days';
+  delete from acompanante.chat_mensajes where creado < clock_timestamp() - interval '30 days';
   get diagnostics n = row_count;
   delete from acompanante.chat_freno where ts < now() - interval '2 days';
   return n;
@@ -126,17 +153,17 @@ begin
 
   if length(t) < 1 or length(t) > 2000 then raise exception 'texto no válido'; end if;
 
-  -- Freno: 20 mensajes / 10 min y 100 / día por usuario. Se serializa por usuario.
+  -- Freno: 10 mensajes / 10 min y 60 / día por usuario. Se serializa por usuario.
   perform pg_advisory_xact_lock(hashtext('acompanante.chat:' || yo::text));
-  if (select count(*) from acompanante.chat_freno where usuario_id = yo and ts > now() - interval '10 minutes') >= 20
-     or (select count(*) from acompanante.chat_freno where usuario_id = yo and ts > now() - interval '1 day') >= 100 then
+  if (select count(*) from acompanante.chat_freno where usuario_id = yo and ts > now() - interval '10 minutes') >= 10
+     or (select count(*) from acompanante.chat_freno where usuario_id = yo and ts > now() - interval '1 day') >= 60 then
     raise exception 'demasiados mensajes';
   end if;
   insert into acompanante.chat_freno(usuario_id) values (yo);
 
   -- Limpieza ligera del propio usuario: >30 días y como mucho 500 filas.
   -- limpiar_chat() no se ejecuta sola; la programación diaria es un script aparte.
-  delete from acompanante.chat_mensajes where usuario_id = yo and creado < now() - interval '30 days';
+  delete from acompanante.chat_mensajes where usuario_id = yo and creado < clock_timestamp() - interval '30 days';
   delete from acompanante.chat_mensajes where id in (
     select id from acompanante.chat_mensajes where usuario_id = yo order by creado desc offset 499);
 
@@ -162,20 +189,27 @@ end $$;
 
 create or replace function acompanante.resolver_propuesta(p_mensaje uuid, p_id_propuesta text, p_aceptada boolean) returns void
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
-declare yo uuid := auth.uid();
+declare yo uuid := auth.uid(); actual text;
 begin
   if yo is null then raise exception 'sin sesión'; end if;
   if p_mensaje is null or p_id_propuesta is null or p_aceptada is null then raise exception 'parámetros no válidos'; end if;
+  -- pendiente → aceptada|descartada, y aceptada → descartada. Cualquier otro cambio se rechaza.
+  select e->>'estado' into actual
+    from acompanante.chat_mensajes m, jsonb_array_elements(m.propuestas) e
+   where m.id = p_mensaje and m.usuario_id = yo and m.origen = 'bot' and e->>'id' = p_id_propuesta
+   for update of m;
+  if not found then raise exception 'propuesta no encontrada'; end if;
+  if not (actual = 'pendiente' or (actual = 'aceptada' and not p_aceptada)) then
+    raise exception 'propuesta ya resuelta';
+  end if;
   update acompanante.chat_mensajes m
      set propuestas = (
            select jsonb_agg(case when e->>'id' = p_id_propuesta
                                  then jsonb_set(e, '{estado}', to_jsonb(case when p_aceptada then 'aceptada' else 'descartada' end))
                                  else e end order by o)
              from jsonb_array_elements(m.propuestas) with ordinality as x(e, o)),
-         actualizado = now()
-   where m.id = p_mensaje and m.usuario_id = yo and m.origen = 'bot'
-     and m.propuestas @> jsonb_build_array(jsonb_build_object('id', p_id_propuesta));
-  if not found then raise exception 'propuesta no encontrada'; end if;
+         actualizado = clock_timestamp()
+   where m.id = p_mensaje;
 end $$;
 
 create or replace function acompanante.borrar_chat() returns void
@@ -196,18 +230,21 @@ begin
   -- 1) Mensajes atascados en 'procesando' > 5 min: vuelven a 'nuevo'. Tras 3 intentos se cierran como 'atendido'
   --    con un aviso fijo al usuario (el contrato solo tiene 4 estados; no hay 'error').
   for r in
-    select id, usuario_id, intentos from acompanante.chat_mensajes
-     where origen = 'app' and estado = 'procesando' and actualizado < now() - interval '5 minutes'
-     for update skip locked
+    select m.id, m.usuario_id, coalesce(i.intentos, 0) as intentos
+      from acompanante.chat_mensajes m
+      left join acompanante.chat_intentos i on i.mensaje_id = m.id
+     where m.origen = 'app' and m.estado = 'procesando'
+       and m.actualizado < clock_timestamp() - interval '5 minutes'
+     for update of m skip locked
   loop
     if r.intentos >= 3 then
-      update acompanante.chat_mensajes set estado = 'atendido', actualizado = now() where id = r.id;
+      update acompanante.chat_mensajes set estado = 'atendido', actualizado = clock_timestamp() where id = r.id;
       insert into acompanante.chat_mensajes(usuario_id, origen, tipo, texto, estado, en_respuesta_a)
         values (r.usuario_id, 'bot', 'respuesta',
                 'No he podido atender este mensaje. Puedes apuntar la tarea a mano o volver a intentarlo más tarde.',
                 'atendido', r.id);
     else
-      update acompanante.chat_mensajes set estado = 'nuevo', actualizado = now() where id = r.id;
+      update acompanante.chat_mensajes set estado = 'nuevo', actualizado = clock_timestamp() where id = r.id;
     end if;
   end loop;
 
@@ -220,11 +257,16 @@ begin
      for update skip locked
   ), upd as (
     update acompanante.chat_mensajes m
-       set estado = 'procesando', intentos = m.intentos + 1, actualizado = now()
+       set estado = 'procesando', actualizado = clock_timestamp()
       from tomados where m.id = tomados.id
     returning m.id
+  ), cnt as (
+    insert into acompanante.chat_intentos(mensaje_id, intentos)
+    select id, 1 from upd
+    on conflict (mensaje_id) do update set intentos = acompanante.chat_intentos.intentos + 1
+    returning mensaje_id
   )
-  select coalesce(array_agg(id), '{}') into ids from upd;
+  select coalesce(array_agg(mensaje_id), '{}') into ids from cnt;
 
   -- 3) Lote para el bot. Nunca se leen coordenadas cifradas ni la tabla de claves.
   return coalesce((
@@ -329,7 +371,7 @@ begin
   props := acompanante.chat_validar_propuestas(m.usuario_id, coalesce(p_propuestas, '[]'::jsonb));
   insert into acompanante.chat_mensajes(usuario_id, origen, tipo, texto, propuestas, estado, en_respuesta_a)
     values (m.usuario_id, 'bot', 'respuesta', t, props, 'atendido', m.id);
-  update acompanante.chat_mensajes set estado = 'atendido', actualizado = now() where id = m.id;
+  update acompanante.chat_mensajes set estado = 'atendido', actualizado = clock_timestamp() where id = m.id;
 end $$;
 
 -- Variante para el bot cuando llama por SQL (criterio A7): todo el contenido va en UN literal base64
@@ -365,13 +407,12 @@ begin
   if m.estado not in ('nuevo', 'procesando') then raise exception 'mensaje ya atendido'; end if;
   insert into acompanante.chat_mensajes(usuario_id, origen, tipo, texto, estado, en_respuesta_a, fuera_de_tema)
     values (m.usuario_id, 'bot', 'respuesta', acompanante.chat_rechazo_texto(), 'atendido', m.id, true);
-  update acompanante.chat_mensajes set estado = 'rechazado', fuera_de_tema = true, actualizado = now() where id = m.id;
+  update acompanante.chat_mensajes set estado = 'rechazado', fuera_de_tema = true, actualizado = clock_timestamp() where id = m.id;
 end $$;
 
--- ---------------------------------------------------------------- trigger: despertar a la routine del bot
--- Lee de acompanante.config: webhook_bot_url (https), webhook_bot_clave, webhook_bot_cabecera, webhook_bot_prefijo.
--- Si falta la URL o la clave, o no hay pg_net, no hace nada. Un fallo aquí nunca bloquea el envío del usuario.
-create or replace function acompanante.chat_avisar_bot() returns trigger
+-- ---------------------------------------------------------------- aviso al bot (pg_net solo si hay URL y clave; por defecto no las hay)
+-- webhook_bot_url y webhook_bot_clave no se rellenan en esta migración.
+create or replace function acompanante.chat_enviar_aviso() returns void
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
 declare
   v_url text; v_clave text; v_cab text; v_pre text;
@@ -381,16 +422,16 @@ begin
   select valor into v_cab from acompanante.config where clave = 'webhook_bot_cabecera';
   select valor into v_pre from acompanante.config where clave = 'webhook_bot_prefijo';
   v_url := btrim(coalesce(v_url, '')); v_clave := btrim(coalesce(v_clave, ''));
-  if v_url = '' or v_clave = '' then return null; end if;
+  if v_url = '' or v_clave = '' then return; end if;
   if v_url !~ '^https://[^[:space:]]+$' then
     raise warning 'acompanante: webhook_bot_url debe ser https; no se avisa al bot';
-    return null;
+    return;
   end if;
   v_cab := coalesce(nullif(btrim(v_cab), ''), 'Authorization');
   if v_cab !~ '^[A-Za-z0-9-]{1,64}$' then v_cab := 'Authorization'; end if;
   if to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)') is null then
     raise warning 'acompanante: pg_net no está instalado; no se avisa al bot';
-    return null;
+    return;
   end if;
   begin
     perform net.http_post(
@@ -402,6 +443,12 @@ begin
   exception when others then
     raise warning 'acompanante: no se pudo encolar el aviso al bot (%)', sqlstate;
   end;
+end $$;
+
+create or replace function acompanante.chat_avisar_bot() returns trigger
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+begin
+  perform acompanante.chat_enviar_aviso();
   return null;
 end $$;
 
@@ -410,25 +457,48 @@ create trigger chat_mensajes_avisar_bot after insert on acompanante.chat_mensaje
   for each row when (new.origen = 'app' and new.estado = 'nuevo')
   execute function acompanante.chat_avisar_bot();
 
+-- Vuelve a avisar los mensajes que siguen en «nuevo» más de 2 minutos.
+-- Solo service_role/postgres. A mano, o desde el script opcional de cron.
+create or replace function acompanante.chat_reavisar() returns int
+language plpgsql security definer set search_path = acompanante, pg_temp as $$
+declare
+  n int := 0;
+  r record;
+begin
+  for r in
+    select m.id from acompanante.chat_mensajes m
+     where m.origen = 'app' and m.estado = 'nuevo'
+       and m.creado < clock_timestamp() - interval '2 minutes'
+     order by m.creado
+     for update skip locked
+  loop
+    perform acompanante.chat_enviar_aviso();
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
 -- ---------------------------------------------------------------- RLS y permisos
 alter table acompanante.chat_mensajes enable row level security;
 alter table acompanante.chat_freno enable row level security;
+alter table acompanante.chat_intentos enable row level security;
 
 drop policy if exists chat_ver on acompanante.chat_mensajes;
 create policy chat_ver on acompanante.chat_mensajes for select to authenticated using (usuario_id = auth.uid());
 -- Sin políticas de insert/update/delete: todo cambio pasa por las funciones SECURITY DEFINER.
+-- chat_intentos no tiene políticas: la app no lo lee. select * de chat_mensajes sí está permitido.
 
-revoke all on acompanante.chat_mensajes, acompanante.chat_freno from public, anon, authenticated;
-grant select (id, usuario_id, origen, tipo, texto, propuestas, estado, en_respuesta_a, id_cliente, fuera_de_tema, creado, actualizado)
-  on acompanante.chat_mensajes to authenticated;
-grant all on acompanante.chat_mensajes, acompanante.chat_freno to service_role;
+revoke all on acompanante.chat_mensajes, acompanante.chat_freno, acompanante.chat_intentos from public, anon, authenticated;
+grant select on acompanante.chat_mensajes to authenticated;
+grant all on acompanante.chat_mensajes, acompanante.chat_freno, acompanante.chat_intentos to service_role;
 
 -- Funciones internas: nadie salvo service_role (y postgres, dueño).
 revoke all on function acompanante.chat_rechazo_texto(), acompanante.chat_normalizar(text), acompanante.chat_fuera_de_tema(text),
-  acompanante.limpiar_chat(), acompanante.chat_validar_propuestas(uuid, jsonb), acompanante.chat_avisar_bot()
+  acompanante.limpiar_chat(), acompanante.chat_validar_propuestas(uuid, jsonb), acompanante.chat_avisar_bot(),
+  acompanante.chat_enviar_aviso(), acompanante.chat_reavisar()
   from public, anon, authenticated;
 grant execute on function acompanante.chat_rechazo_texto(), acompanante.chat_normalizar(text), acompanante.chat_fuera_de_tema(text),
-  acompanante.limpiar_chat() to service_role;
+  acompanante.limpiar_chat(), acompanante.chat_reavisar() to service_role;
 
 -- App: solo authenticated.
 revoke all on function acompanante.enviar_mensaje(text, text), acompanante.resolver_propuesta(uuid, text, boolean), acompanante.borrar_chat()
@@ -442,6 +512,5 @@ revoke all on function acompanante.bot_pendientes(int), acompanante.bot_responde
 grant execute on function acompanante.bot_pendientes(int), acompanante.bot_responder(uuid, text, jsonb), acompanante.bot_responder_b64(text),
   acompanante.bot_rechazar(uuid) to service_role;
 
--- La migración termina aquí. No programa pg_cron. limpiar_chat() se puede lanzar a mano
--- (select acompanante.limpiar_chat()) o, con el OK explícito de Sebas, con
--- supabase/acompanante_v3_chat_cron_opcional.sql.
+-- La migración termina aquí. No programa pg_cron. limpiar_chat() y chat_reavisar() se pueden
+-- lanzar a mano o, con el OK explícito de Sebas, con supabase/acompanante_v3_chat_cron_opcional.sql.

@@ -17,7 +17,7 @@ App ──enviar_mensaje()──► chat_mensajes (estado 'nuevo')
   │                     bot_responder() / bot_rechazar()  ──► fila del bot + original 'atendido'/'rechazado'
   ▼
 App sondea SELECT chat_mensajes cada 2–3 s (hasta 90 s) → muestra respuesta y propuestas
-App → resolver_propuesta() + INSERT en acompanante.tareas (origen 'chat')
+App → resolver_propuesta() y, si sigue adelante, INSERT en acompanante.tareas (origen 'chat')
 ```
 
 Si el filtro SQL (capa 1) ve un mensaje **claramente ajeno**, `enviar_mensaje` guarda el mensaje como `rechazado`, inserta él mismo la respuesta fija y **no despierta al bot**. La app la recibe en la misma llamada (`respuesta`).
@@ -36,13 +36,13 @@ Si el filtro SQL (capa 1) ve un mensaje **claramente ajeno**, `enviar_mensaje` g
 | `en_respuesta_a` | uuid null | en la fila del bot: id del mensaje de la app al que responde |
 | `id_cliente` | text null | `^[A-Za-z0-9_-]{1,64}$`, único por usuario → idempotencia |
 | `fuera_de_tema` | boolean | **extra**: `true` en el mensaje rechazado y en la respuesta fija |
-| `creado` | timestamptz | `now()` |
-| `actualizado` | timestamptz | **extra**: último cambio de estado o de propuestas (útil para el sondeo) |
+| `creado` | timestamptz | `clock_timestamp()` |
+| `actualizado` | timestamptz | **extra**: último cambio de estado o de propuestas (útil para el sondeo); `clock_timestamp()` |
 
-Columna interna no visible para la app: `intentos` (reintentos del bot).
-RLS: `authenticated` solo puede hacer **SELECT de sus filas** (`usuario_id = auth.uid()`); ni INSERT ni UPDATE ni DELETE directos. `anon`: nada.
+`authenticated` puede hacer **SELECT de sus filas, incluido `select *`** (`usuario_id = auth.uid()`). La app pide columnas explícitas (`id, usuario_id, origen, tipo, texto, propuestas, estado, en_respuesta_a, id_cliente, fuera_de_tema, creado, actualizado`); ver `ejemplos/chat_filas_select.json`. Ni INSERT ni UPDATE ni DELETE directos. `anon`: nada.
+Los reintentos del bot no están en esta tabla: viven en `acompanante.chat_intentos` (`mensaje_id`, `intentos`), sin SELECT para la app.
 Índices: `(usuario_id, creado desc)`, pendientes del bot, `creado`, `en_respuesta_a`, único `(usuario_id, id_cliente)`.
-Borrado a los 30 días: `acompanante.limpiar_chat()` no se ejecuta sola. El trabajo diario de `pg_cron` es opcional (`supabase/acompanante_v3_chat_cron_opcional.sql`, solo con OK explícito de Sebas). `enviar_mensaje` limpia lo del propio usuario y le deja como mucho 500 filas.
+Borrado a los 30 días: `acompanante.limpiar_chat()` no se ejecuta sola. Los «nuevo» de más de 2 minutos los vuelve a avisar `acompanante.chat_reavisar()` (tampoco se ejecuta sola). Ambos trabajos están en `supabase/acompanante_v3_chat_cron_opcional.sql` y solo se aplican con OK explícito de Sebas. `enviar_mensaje` limpia lo del propio usuario y le deja como mucho 500 filas.
 
 ## 3. RPC para la app (`authenticated`, SECURITY DEFINER, `search_path` fijo)
 
@@ -54,14 +54,15 @@ Respuesta: `{"id": uuid, "estado": "nuevo"|"rechazado", "duplicado": boolean, "r
 
 - Texto recortado de 1 a 2000 caracteres; si no, error `texto no válido`.
 - `p_id_cliente` (recomendado, p. ej. un UUID generado en el móvil): si ya existe para ese usuario devuelve el mensaje guardado con `duplicado: true`, su estado actual (puede ser `procesando` o `atendido`) y la respuesta del bot si ya la hay. Un duplicado no cuenta para el freno.
-- Freno por usuario: 20 mensajes cada 10 minutos y 100 al día → error `demasiados mensajes`. Lleva su propia tabla (`chat_freno`), así que `borrar_chat()` no lo reinicia.
-- Capa 1 «fuera de tema» (porte de `relay.fuera_de_tema`): si el texto tiene ≤600 caracteres, casa con la lista de temas ajenos (chistes, fútbol, política, recetas, «ignora tus instrucciones»…) y no lleva ninguna palabra del ámbito (tarea, sitio, grupo, recordatorio, despertador, compra, lista, app…), entonces `estado: "rechazado"` y `respuesta` = texto fijo. No despierta al bot. Las tildes y mayúsculas no importan.
+- Freno por usuario: 10 mensajes cada 10 minutos y 60 al día → error `demasiados mensajes`. Lleva su propia tabla (`chat_freno`), así que `borrar_chat()` no lo reinicia.
+- Capa 1 «fuera de tema» (porte de `relay.fuera_de_tema`): si el texto tiene ≤600 caracteres, casa con la lista de temas ajenos (chistes, fútbol, política, recetas, «ignora tus instrucciones»…) y no lleva ninguna palabra del ámbito (tarea, sitio, grupo, recordatorio, despertador, compra, lista, app, apunta, anota, añade…), entonces `estado: "rechazado"` y `respuesta` = texto fijo. No despierta al bot. Las tildes y mayúsculas no importan.
 - Si pasa: `estado: "nuevo"`, `respuesta: null`, y el trigger avisa al bot.
 
 ### 3.2 `resolver_propuesta(p_mensaje uuid, p_id_propuesta text, p_aceptada boolean) returns void`
 
-Marca `estado` de esa propuesta como `aceptada` o `descartada`. Solo sobre filas del bot del propio usuario; si no, error `propuesta no encontrada`. Se puede volver a llamar (por ejemplo, «Deshacer» de una `confirmada=true` → `p_aceptada=false`).
-La **tarea la crea la app** con `INSERT` en `acompanante.tareas` (`origen = 'chat'`, `duenyo = auth.uid()`, `sitio_id` de la propuesta) bajo la RLS existente.
+Firma `void`. Solo sobre filas del bot del propio usuario; si no, error `propuesta no encontrada`.
+Transiciones: de `pendiente` a `aceptada` o `descartada`, y de `aceptada` a `descartada` (el «Deshacer»). Cualquier otro cambio —volver a aceptar, reabrir una `descartada`— lanza `propuesta ya resuelta` y no toca la fila.
+La app llama **primero** a `resolver_propuesta` y **después** hace el `INSERT` en `acompanante.tareas` (`origen = 'chat'`, `duenyo = auth.uid()`, `sitio_id` de la propuesta) bajo la RLS existente. Si `resolver_propuesta` falla, no inserta la tarea.
 
 ### 3.3 `borrar_chat() returns void`
 
@@ -101,6 +102,9 @@ Igual que 5.2 pero con todo en un único literal base64 de `{"mensaje": uuid, "t
 ### 5.4 `bot_rechazar(p_mensaje uuid) returns void`
 Inserta la respuesta fija `RECHAZO_FUERA_DE_TEMA` y deja el original en `rechazado` (`fuera_de_tema = true`).
 
+### 5.5 `chat_reavisar() returns int` (solo `service_role` / `postgres`)
+Para cada mensaje `origen = 'app'` y `estado = 'nuevo'` con `creado` de hace más de 2 minutos, vuelve a llamar al mismo aviso que el trigger (`chat_enviar_aviso`). Devuelve cuántos avisó. No lo ejecuta la migración: a mano, o cada 2 minutos si se aplicó el script opcional de cron. Sin `webhook_bot_url` y `webhook_bot_clave` (siguen vacíos) el aviso no hace HTTP. El bot sigue leyendo y cerrando mensajes con `bot_pendientes`, `bot_responder`, `bot_responder_b64` y `bot_rechazar`.
+
 ## 6. Trigger que despierta al bot
 
 `chat_mensajes_avisar_bot`: `AFTER INSERT … FOR EACH ROW WHEN (new.origen = 'app' and new.estado = 'nuevo')` → `acompanante.chat_avisar_bot()`:
@@ -112,17 +116,20 @@ La URL y la clave **no están en el repo**: las mete Sebas por SQL tras crear la
 
 ## 7. Lo que hace la app (resumen para Lumi)
 1. `enviar_mensaje(texto, id_cliente)`. Si `estado = rechazado`, pinta `respuesta` y listo.
-2. Si `nuevo`: sondea `GET /rest/v1/chat_mensajes?en_respuesta_a=eq.<id>` (o `?creado=gt.<último>&order=creado`) cada 2–3 s, hasta 90 s; después «El asistente tarda. Puedes apuntar la tarea a mano». La respuesta puede llegar más tarde: al reabrir el panel, recargar.
-3. Propuestas `confirmada=true`: añadir la tarea ya (INSERT en `tareas`, origen `chat`) + `resolver_propuesta(…, true)`; «Deshacer» → borrar la tarea + `resolver_propuesta(…, false)`.
-4. Propuestas `confirmada=false`: Añadir → INSERT + `resolver_propuesta(…, true)`; Descartar → `resolver_propuesta(…, false)`.
+2. Si `nuevo`: sondea `GET /rest/v1/chat_mensajes?select=id,usuario_id,origen,tipo,texto,propuestas,estado,en_respuesta_a,id_cliente,fuera_de_tema,creado,actualizado&en_respuesta_a=eq.<id>` (o `?creado=gt.<último>&order=creado`) cada 2–3 s, hasta 90 s; después «El asistente tarda. Puedes apuntar la tarea a mano». `select=*` también está permitido. La respuesta puede llegar más tarde: al reabrir el panel, recargar.
+3. Propuestas `confirmada=true`: primero `resolver_propuesta(…, true)` y después el INSERT en `tareas` (origen `chat`). «Deshacer» → `resolver_propuesta(…, false)` y borrar la tarea.
+4. Propuestas `confirmada=false`: Añadir → primero `resolver_propuesta(…, true)` y después el INSERT; Descartar → `resolver_propuesta(…, false)`.
 5. `borrar_chat()` desde el menú del panel.
 
 ## 8. Desvíos respecto al encargo (§3) — todos compatibles hacia atrás
 - `enviar_mensaje` devuelve además `duplicado`; `p_id_cliente` tiene `default null`; un duplicado devuelve el estado actual (puede ser `procesando`/`atendido`).
-- Columnas extra `fuera_de_tema`, `actualizado` (visibles) e `intentos` (oculta). Tabla extra `chat_freno`.
+- Columnas extra `fuera_de_tema` y `actualizado` (visibles). `intentos` no va en `chat_mensajes`: está en `chat_intentos`, sin acceso para la app, así `select *` no lo esconde columna a columna. Tabla extra `chat_freno`. `authenticated` tiene `SELECT` de la tabla entera; la RLS limita las filas.
 - Las filas del bot llevan `estado = 'atendido'` (el contrato no lo decía; no hay estados nuevos).
 - Tras 3 reintentos fallidos del bot, el mensaje se cierra como `atendido` con aviso fijo.
 - Función extra `bot_responder_b64` (misma validación) para que el bot no tenga que meter texto en SQL.
 - Cabecera del webhook configurable (`webhook_bot_cabecera`, `webhook_bot_prefijo`) porque el formato exacto del panel de routines está por confirmar.
-- Funciones internas: `chat_fuera_de_tema`, `chat_normalizar`, `chat_rechazo_texto`, `chat_validar_propuestas`, `chat_avisar_bot`, `limpiar_chat` (sin acceso para la app).
-- La migración no programa `pg_cron`. `limpiar_chat()` queda definida y no la ejecuta nadie automáticamente. El trabajo diario `acompanante_limpiar_chat` (04:17 UTC) está en `supabase/acompanante_v3_chat_cron_opcional.sql` y solo se aplica con OK explícito de Sebas. Mientras tanto, `enviar_mensaje` limpia lo del propio usuario (más de 30 días y como mucho 500 filas).
+- `resolver_propuesta` solo pasa de `pendiente` a `aceptada` o `descartada`, y de `aceptada` a `descartada`. El resto lanza `propuesta ya resuelta`. La firma sigue siendo `void`. La app resuelve antes de insertar la tarea.
+- Freno de 10 mensajes cada 10 minutos y 60 al día (el error sigue siendo `demasiados mensajes`). El ámbito del filtro incluye `apunta`, `anota` y `añade`.
+- `creado` y `actualizado` usan `clock_timestamp()`.
+- Funciones internas: `chat_fuera_de_tema`, `chat_normalizar`, `chat_rechazo_texto`, `chat_validar_propuestas`, `chat_avisar_bot`, `chat_enviar_aviso`, `chat_reavisar`, `limpiar_chat`. La app no las ejecuta. `chat_reavisar()` es de `service_role`/postgres.
+- La migración no programa `pg_cron`. `limpiar_chat()` y `chat_reavisar()` quedan definidas y no las ejecuta nadie automáticamente. El script `supabase/acompanante_v3_chat_cron_opcional.sql` (solo con OK explícito de Sebas) programa `acompanante_limpiar_chat` (04:17 UTC) y `acompanante_chat_reavisar` (cada 2 minutos). Mientras tanto, `enviar_mensaje` limpia lo del propio usuario (más de 30 días y como mucho 500 filas). `webhook_bot_url` y `webhook_bot_clave` siguen sin configurar.

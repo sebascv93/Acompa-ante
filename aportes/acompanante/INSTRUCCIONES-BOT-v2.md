@@ -91,7 +91,7 @@ Notas para quien cree la routine: se crea **pausada**, con trigger `{ "type": "w
 4. **Base64 para escribir** (`bot_responder_b64`): el texto nunca se concatena en SQL, así que una respuesta que repita texto del usuario no puede romper las comillas ni encadenar otra sentencia. `bot_rechazar` solo recibe un uuid comprobado con regex.
 5. **Validación en la base de datos**, aunque el modelo fuese engañado: `bot_responder` solo escribe una respuesta en el chat del **mismo** usuario del mensaje, con forma cerrada (≤10 propuestas, ≤500 caracteres, sin campos extra), y rechaza `sitio_id` de otro usuario. No hay RPC del bot que lea o cambie otra cosa.
 6. **Contexto mínimo**: `bot_pendientes` solo da los sitios (sin coordenadas) y tareas del propio usuario; nunca lee `pos_cifrada` ni `secretos`.
-7. **Freno** de 20 mensajes/10 min y 100/día por usuario: limita los intentos y el gasto de ejecuciones.
+7. **Freno** de 10 mensajes/10 min y 60/día por usuario: limita los intentos y el gasto de ejecuciones. El error que ve el usuario sigue siendo `demasiados mensajes`.
 8. **Routine pausada** y nada aplicado en producción sin el OK de Sebas; Lumi revisa el SQL antes.
 
 **Riesgo residual (lo que no se puede cerrar desde el prompt).** El conector de Supabase **sigue pudiendo ejecutar cualquier SQL**: la única barrera entre un mensaje muy bien construido y ese poder es que el modelo obedezca las reglas. Los modelos resisten bien las inyecciones burdas, pero no hay garantía al 100 %. Impacto máximo teórico: lectura o cambio de datos de cualquier app del proyecto compartido.

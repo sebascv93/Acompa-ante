@@ -1,5 +1,5 @@
 {
-  "_nota": "App → GET /rest/v1/chat_mensajes?select=*&order=creado.asc (Accept-Profile: acompanante). Lo que ve el usuario tras la conversación de los otros ejemplos y tras aceptar p2. Solo sus filas (RLS).",
+  "_nota": "App → GET /rest/v1/chat_mensajes?select=id,usuario_id,origen,tipo,texto,propuestas,estado,en_respuesta_a,id_cliente,fuera_de_tema,creado,actualizado&order=creado.asc (Accept-Profile: acompanante). Pide columnas explícitas. select=* también está permitido: la RLS limita a sus filas y chat_intentos no está en esta tabla. Lo que ve el usuario tras la conversación de los otros ejemplos y tras aceptar p2.",
   "filas": [
     {
       "id": "00000001-1111-4111-8111-000000000001",
