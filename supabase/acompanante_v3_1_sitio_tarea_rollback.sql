@@ -1,6 +1,7 @@
 -- Deshace acompanante_v3_1_sitio_tarea.sql.
 -- Restaura crear_tarea exactamente como en acompanante_v3_grupos.sql (5 parámetros, origen 'app')
--- y quita cambiar_sitio_tarea. Idempotente. No toca el resto de v3_grupos.
+-- y el trigger tareas_proteger de v3_grupos. Quita cambiar_sitio_tarea y reabrir_tarea.
+-- Idempotente. No toca el resto de v3_grupos.
 -- NO ejecutar en el proyecto real sin el OK de Sebas.
 
 drop function if exists acompanante.crear_tarea(text, uuid, uuid, uuid, boolean, text);
@@ -43,5 +44,53 @@ revoke all on function acompanante.crear_tarea(text, uuid, uuid, uuid, boolean) 
 grant execute on function acompanante.crear_tarea(text, uuid, uuid, uuid, boolean) to authenticated;
 
 drop function if exists acompanante.cambiar_sitio_tarea(uuid, uuid);
+drop function if exists acompanante.reabrir_tarea(uuid);
+
+-- Trigger de v3_grupos, tal cual: al cambiar el estado pone actualizado = now().
+create or replace function acompanante.tareas_proteger() returns trigger
+language plpgsql set search_path = acompanante, pg_temp as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      if new.duenyo is distinct from auth.uid() then
+        raise exception 'no puedes crear una tarea a nombre de otro';
+      end if;
+      return new;
+    end if;
+    -- nadie, ni el dueño, cambia el dueño por la vía de la app
+    if new.duenyo is distinct from old.duenyo then
+      raise exception 'no puedes cambiar el dueño de la tarea';
+    end if;
+    if auth.uid() is distinct from old.duenyo then
+      if (new.texto, new.sitio_id, new.asignado_a, new.grupo_id, new.compartida, new.origen, new.creado)
+         is distinct from (old.texto, old.sitio_id, old.asignado_a, old.grupo_id, old.compartida, old.origen, old.creado) then
+        raise exception 'solo puedes cambiar el estado de esta tarea';
+      end if;
+      if new.estado is distinct from old.estado
+         and not ((old.estado = 'pendiente' and new.estado = 'hecha') or (old.estado = 'hecha' and new.estado = 'pendiente')) then
+        if new.estado = 'cancelada' then
+          raise exception 'solo el dueño puede cancelar la tarea';
+        elsif old.estado = 'cancelada' then
+          raise exception 'no puedes reabrir una tarea cancelada';
+        else
+          raise exception 'solo puedes pasar la tarea de pendiente a hecha o al revés';
+        end if;
+      end if;
+    end if;
+  end if;
+  if tg_op = 'INSERT' then return new; end if;
+  -- quién y cuándo la completó: lo pone el servidor, no el cliente. Una compartida, una sola vez para todo el grupo.
+  if new.estado is distinct from old.estado then
+    if new.estado = 'hecha' then
+      new.completada_por := auth.uid(); new.completada_en := now();
+    else
+      new.completada_por := null; new.completada_en := null;
+    end if;
+    new.actualizado := now();
+  else
+    new.completada_por := old.completada_por; new.completada_en := old.completada_en;
+  end if;
+  return new;
+end $$;
 
 select 'v3_1 sitio_tarea revertido';

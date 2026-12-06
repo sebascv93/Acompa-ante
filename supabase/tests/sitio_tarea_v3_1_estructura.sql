@@ -41,6 +41,29 @@ begin
      or not has_function_privilege('authenticated', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)', 'execute') then
     raise exception 'FALLO estructura: permisos de crear_tarea';
   end if;
+
+  if to_regprocedure('acompanante.reabrir_tarea(uuid)') is null then
+    raise exception 'FALLO estructura: falta reabrir_tarea(uuid)';
+  end if;
+  if not exists (
+    select 1 from pg_proc
+     where oid = 'acompanante.reabrir_tarea(uuid)'::regprocedure
+       and prosecdef
+       and exists (select 1 from unnest(proconfig) c where c like 'search_path=%')
+       and prosrc !~* 'pos_cifrada' and prosrc !~* 'secretos'
+  ) then
+    raise exception 'FALLO estructura: reabrir_tarea sin SECURITY DEFINER, sin search_path, o lee secretos';
+  end if;
+  if has_function_privilege('anon', 'acompanante.reabrir_tarea(uuid)', 'execute')
+     or has_function_privilege('public', 'acompanante.reabrir_tarea(uuid)', 'execute')
+     or not has_function_privilege('authenticated', 'acompanante.reabrir_tarea(uuid)', 'execute') then
+    raise exception 'FALLO estructura: permisos de reabrir_tarea';
+  end if;
+  if exists (
+    select 1 from pg_proc where oid = 'acompanante.tareas_proteger()'::regprocedure and prosecdef
+  ) then
+    raise exception 'FALLO estructura: tareas_proteger no puede ser SECURITY DEFINER';
+  end if;
 end $$;
 
 select 'TODAS OK';

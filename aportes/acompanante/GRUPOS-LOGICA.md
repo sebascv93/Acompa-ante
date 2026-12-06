@@ -1,6 +1,6 @@
 # Grupos v3: tareas compartidas, gestión del grupo, visibilidad y cercanía
 
-Versión 1.4.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
+Versión 1.5.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
 Implementación: `supabase/acompanante_v3_grupos.sql` y, después, `supabase/acompanante_v3_1_sitio_tarea.sql` (requieren `acompanante_v2.sql` ya aplicado; idempotentes; solo esquema `acompanante`; no programan nada ni habilitan extensiones). `v3_1` no modifica el fichero de v3_grupos.
 Orden y marcha atrás: `supabase/LEEME-ORDEN.md` y `supabase/acompanante_v3_grupos_rollback.sql` (devuelve el esquema al estado de v2).
 Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (131 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos). El cambio de sitio y el origen: `supabase/tests/sitio_tarea_v3_1_pruebas.sql` y `supabase/tests/sitio_tarea_v3_1_estructura.sql`. Orden local: v2 → v3_grupos → v3_1 dos veces; rollback de v3_1 (vuelve la `crear_tarea` de 5 parámetros) y otra vez v3_1.
@@ -43,6 +43,9 @@ Errores: `sin sesión`, `no autorizado` (no es tuya, o no existe), `sitio no vá
 
 ### `completar_tarea(p_tarea uuid) returns void`
 **Es la vía de la app para marcar una tarea como hecha.** No se usa un PATCH de `estado`. La pueden completar el dueño, el asignado o, si es compartida, cualquier miembro del grupo. **Una compartida se completa una sola vez para todo el grupo**: la primera vez pasa a `hecha` y el servidor guarda `completada_por` / `completada_en`. Si ya está hecha, no hace nada y no cambia quién la completó. Errores: `tarea no encontrada` (también si no tienes permiso) y `la tarea está cancelada`.
+
+### `reabrir_tarea(p_tarea uuid) returns void`
+Está en v3.1. **Es la vía de la app para volver a dejar pendiente una tarea hecha.** No se usa un PATCH de `estado`. Mismos permisos que `completar_tarea`: dueño, asignado o, si es compartida, cualquier miembro. Solo pasa de `hecha` a `pendiente`. Pone `completada_por` y `completada_en` a null y `actualizado = clock_timestamp()`. En una compartida reabre la misma fila para todo el grupo, igual que completarla la cierra una vez para todos. Errores: `sin sesión`, `no autorizado`, `la tarea no está hecha` (si está pendiente o cancelada).
 
 ### `mis_tareas() returns jsonb`
 Array de tareas mías, para mí y del grupo: todas las pendientes, más las hechas o canceladas de los últimos 30 días (máximo 500, primero las pendientes y después las más recientes). Cada elemento trae `completada_por` y `completada_por_nombre` (quién la marcó hecha; en una compartida, esa persona y nadie más).
@@ -140,7 +143,7 @@ Lo hace el trigger `miembros_al_salir` (AFTER DELETE en `miembros`), así que va
 ## 6. Lo que tiene que hacer la app (resumen para Lumi)
 - Crear tareas **solo** con `crear_tarea`, también al aceptar una propuesta del chat (`p_origen => 'chat'`). Sin ese argumento el origen es `'app'`. No hay `INSERT` directo.
 - Listar con `mis_tareas()` (o `tareas_visibles`). En una compartida, `sitio_id` y `sitio_nombre` son null, y `completada_por_nombre` dice quién la cerró para todos.
-- Marcar hecha **solo** con `completar_tarea(p_tarea uuid)`. No se usa un PATCH de `estado`.
+- Marcar hecha **solo** con `completar_tarea(p_tarea uuid)`. Volver a dejarla pendiente **solo** con `reabrir_tarea(p_tarea uuid)`, y solo si está hecha. No se usa un PATCH de `estado`. Una compartida se cierra y se reabre una vez para todo el grupo.
 - Cambiar el sitio con `cambiar_sitio_tarea`, no con un PATCH de `sitio_id`. Vale en una tarea pendiente o hecha; no en una cancelada. Los demás miembros del grupo siguen sin ver el sitio.
 - No intentar cambiar `duenyo`. No reabrir una cancelada si no eres el dueño.
 - Grupo: `salir_grupo`, `transferir_admin`, `borrar_grupo`, `quitar_miembro`. Si el error nombra `transferir_admin` o `borrar_grupo`, ofrecer esa acción. El último miembro no sale: borra el grupo.
@@ -173,6 +176,6 @@ PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.
 - En `relacion = 'grupo'`, `sitio_id` y `sitio_nombre` son null. `authenticated` no tiene `INSERT` en `tareas`.
 - La app usa `rotar_clave` por defecto. `regenerar_clave` no es el camino normal.
 - La app cambia el sitio de una tarea con `cambiar_sitio_tarea`, no con un PATCH de `sitio_id`.
-- La app marca hecha con `completar_tarea(p_tarea uuid)`, no con un PATCH de `estado`.
+- La app marca hecha con `completar_tarea(p_tarea uuid)` y reabre una hecha con `reabrir_tarea(p_tarea uuid)`. No usa un PATCH de `estado`.
 - `crear_tarea` en v3.1 tiene un sexto argumento `p_origen` (`app` o `chat`, por defecto `app`). Solo hay una firma. El rollback devuelve la de 5 parámetros.
 - `authenticated` no puede cambiar `duenyo` ni reabrir una tarea cancelada si no es el dueño.
