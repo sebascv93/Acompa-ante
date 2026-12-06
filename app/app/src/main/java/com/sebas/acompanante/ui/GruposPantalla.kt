@@ -40,7 +40,7 @@ data class AccionesGrupo(
     val nuevaClave: (Grupo) -> Unit = {}, val invitar: (Grupo, String) -> Unit = { _, _ -> },
     val quitar: (Grupo, Miembro) -> Unit = { _, _ -> }, val hacerAdmin: (Grupo, Miembro) -> Unit = { _, _ -> },
     val salir: (Grupo) -> Unit = {}, val borrar: (Grupo) -> Unit = {},
-    val compartir: (Grupo, Boolean) -> Unit = { _, _ -> }, val invisible: (Grupo, Invisible?) -> Unit = { _, _ -> },
+    val compartir: (Grupo, Boolean) -> Unit = { _, _ -> },
     val soloConTareas: (Grupo, Boolean) -> Unit = { _, _ -> },
     val aceptarInv: (Invitacion) -> Unit = {}, val rechazarInv: (Invitacion) -> Unit = {},
     val comprobar: () -> Unit = {},
@@ -93,9 +93,7 @@ fun Grupos() {
             compartir = { gr, on ->
                 if (on && Build.VERSION.SDK_INT >= 29 && Permisos.ubicacion(c) && !Permisos.segundoPlano(c)) bg.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 hacer(if (on) "Compartes tu zona aproximada con «${gr.nombre}»." else "Ya no compartes tu ubicación con «${gr.nombre}».") { g.compartir(gr.id, on) } },
-            invisible = { gr, o -> hacer(if (o == null) "Vuelves a ser visible." else "Invisible ${GruposLogica.textoHasta(GruposLogica.invisibleHasta(o))}.") {
-                g.fijarVisibilidad(gr.id, o?.let { GruposLogica.invisibleHasta(it) }, null) } },
-            soloConTareas = { gr, on -> hacer { g.fijarVisibilidad(gr.id, gr.invisibleHasta, on) } },
+            soloConTareas = { gr, on -> hacer { g.fijarSoloConTareas(gr.id, on) } },
             aceptarInv = { i -> hacer("Ya estás en «${i.grupoNombre}».") { inv.aceptar(i.id) } },
             rechazarInv = { i -> hacer("Invitación rechazada.") { inv.rechazar(i.id) } },
             comprobar = { scope.launch { val n = Cercania.vuelta(c); msg = if (n == 0) "Nadie con tareas contigo está cerca ahora." else "$n avisos nuevos." } },
@@ -150,7 +148,7 @@ private fun ListaGrupos(grupos: List<Grupo>, invitaciones: List<Invitacion>, sel
                     Column(Modifier.weight(1f)) {
                         Text(g.nombre, fontWeight = FontWeight.Bold)
                         Text(listOfNotNull(if (g.tipo == "amigos") "Amigos" else "Familia", "${g.miembros.size} miembros", if (g.soyAdmin) "admin" else null,
-                            if (g.invisibleHasta != null) "invisible" else if (g.comparto) "compartes zona" else "no compartes").joinToString(" · "), color = Pal.suave, style = MaterialTheme.typography.bodySmall)
+                            if (g.comparto) "compartes zona" else "no compartes").joinToString(" · "), color = Pal.suave, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -200,11 +198,7 @@ private fun DetalleGrupo(g: Grupo, clave: ClaveInvitacion?, a: AccionesGrupo, yo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Solo si tengo tareas con alguien del grupo", Modifier.weight(1f)); Switch(g.soloConTareas ?: true, { a.soloConTareas(g, it) }, enabled = g.comparto)
             }
-            Text(if (g.invisibleHasta != null) "Invisible ${GruposLogica.textoHasta(g.invisibleHasta)}" else "Invisible hasta…", fontWeight = FontWeight.Medium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Invisible.entries.forEach { o -> FilterChip(false, { a.invisible(g, o) }, { Text(o.texto) }) }
-                if (g.invisibleHasta != null) FilterChip(true, { a.invisible(g, null) }, { Text("Volver a ser visible") })
-            }
+            Text("Esto solo decide qué ven los demás miembros del grupo. El administrador de la familia ve tu ubicación y tu actividad en todo momento (lo aceptaste en los términos).", color = Pal.suave, style = MaterialTheme.typography.bodySmall)
         } }
         item { Tarjeta2("Salir") {
             val puede = GruposLogica.puedeSalir(g, yo)

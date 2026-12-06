@@ -32,7 +32,11 @@ object Alarmas {
     private val zona = ZoneId.of("Europe/Madrid")
     fun lista(c: Context): List<Alarma> = runCatching { json.decodeFromString<List<Alarma>>(Settings(c).alarmasJson) }.getOrDefault(emptyList())
         .sortedWith(compareBy({ it.hora }, { it.minuto }))
-    fun guardar(c: Context, l: List<Alarma>) { Settings(c).alarmasJson = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Alarma.serializer()), l) }
+    fun guardar(c: Context, l: List<Alarma>) {
+        Settings(c).alarmasJson = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Alarma.serializer()), l)
+        // Espejo de alarmas hacia el panel maestro (best-effort, tras el consentimiento; no hace nada si falta la RPC).
+        com.sebas.acompanante.net.Supervisor.sincronizarAlarmas(c)
+    }
     fun upsert(c: Context, a: Alarma) { guardar(c, lista(c).filter { it.id != a.id } + a); programar(c, a) }
     fun cancelar(c: Context, a: Alarma) { c.getSystemService(AlarmManager::class.java).cancel(pi(c, a)) }
     fun borrar(c: Context, id: String) { lista(c).firstOrNull { it.id == id }?.let { cancelar(c, it) }; guardar(c, lista(c).filter { it.id != id }) }

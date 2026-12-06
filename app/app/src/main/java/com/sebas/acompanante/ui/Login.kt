@@ -31,6 +31,7 @@ import com.sebas.acompanante.data.Huella
 import com.sebas.acompanante.data.Sesion
 import com.sebas.acompanante.data.Settings
 import com.sebas.acompanante.logic.Credenciales
+import com.sebas.acompanante.logic.Terminos
 import com.sebas.acompanante.net.Supabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -98,18 +99,22 @@ fun PantallaAcceso() {
     var ocupado by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var ofrecerHuella by remember { mutableStateOf(false) }
+    var acepta by rememberSaveable { mutableStateOf(false) }
+    var verTerminos by remember { mutableStateOf(false) }
 
     fun validar(): String? = Credenciales.errorUsuario(usuario) ?: if (registro)
-        (Credenciales.errorNombre(nombre) ?: Credenciales.errorPasswordNueva(pass, pass2) ?: Credenciales.errorCodigoFamilia(codigo))
+        (Credenciales.errorNombre(nombre) ?: Credenciales.errorPasswordNueva(pass, pass2) ?: Credenciales.errorCodigoFamilia(codigo)
+            ?: if (!acepta) "Tienes que aceptar los términos para crear la cuenta." else null)
         else if (pass.isEmpty()) "Escribe tu contraseña." else null
 
     fun enviar() {
         error = validar(); if (error != null || ocupado) return
         ocupado = true
         val u = Credenciales.normalizarUsuario(usuario)
+        val fechaConsent = java.time.Instant.now().toString()
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching {
-                if (registro) Supabase.registro(u, pass, Credenciales.normalizarCodigo(codigo), nombre.trim()) to nombre.trim()
+                if (registro) Supabase.registro(u, pass, Credenciales.normalizarCodigo(codigo), nombre.trim(), Terminos.VERSION, fechaConsent) to nombre.trim()
                 else Supabase.login(u, pass).let { sb ->
                     // Nombre del perfil (si falla la red, se usa el usuario)
                     val tmp = Settings(c); tmp.sbAccess = sb.access; tmp.sbRefresh = sb.refresh; tmp.sbExpira = sb.expira; tmp.cuentaId = sb.userId
@@ -118,7 +123,7 @@ fun PantallaAcceso() {
             } }
             ocupado = false
             r.onSuccess { (sb, nom) ->
-                if (registro) Sesion.despuesDeRegistro(codigo)
+                if (registro) { Sesion.despuesDeRegistro(codigo); val st = Settings(c); st.consentVersion = Terminos.VERSION; st.consentFecha = fechaConsent }
                 pass = ""; pass2 = ""; codigo = ""
                 if (Huella.disponible(c) && !Settings(c).huellaActivada) { Sesion.abrir(c, sb, u, nom, mantener); ofrecerHuella = true }
                 else Sesion.abrir(c, sb, u, nom, mantener)
@@ -150,12 +155,20 @@ fun PantallaAcceso() {
             OutlinedTextField(codigo, { codigo = it.take(40).uppercase() }, label = { Text("Código de familia o invitación") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 supportingText = { Text("El código de familia o la invitación de un grupo (p. ej. ABCD-1234).") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Checkbox(acepta, { acepta = it })
+                Column(Modifier.weight(1f)) {
+                    Text(Terminos.RESUMEN, style = MaterialTheme.typography.bodySmall)
+                    TextButton({ verTerminos = true }, contentPadding = PaddingValues(0.dp)) { Text("Ver términos") }
+                }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Checkbox(mantener, { mantener = it }); Text("Mantener sesión iniciada", Modifier.weight(1f))
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 4.dp).semantics { contentDescription = "Error: $it" }) }
-        Button(::enviar, Modifier.fillMaxWidth().height(52.dp), enabled = !ocupado) {
+        Button(::enviar, Modifier.fillMaxWidth().height(52.dp), enabled = !ocupado && (!registro || acepta)) {
             if (ocupado) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             else Text(if (registro) "Crear cuenta" else "Entrar", fontWeight = FontWeight.Bold)
         }
@@ -164,6 +177,15 @@ fun PantallaAcceso() {
     }
 
     if (ofrecerHuella) DialogoHuella { ofrecerHuella = false }
+    if (verTerminos) DialogoTerminos { verTerminos = false }
+}
+
+/** Términos completos en un diálogo con scroll (se abre desde el registro). */
+@Composable
+private fun DialogoTerminos(cerrar: () -> Unit) {
+    AlertDialog(onDismissRequest = cerrar, confirmButton = { TextButton(cerrar) { Text("Cerrar") } },
+        title = { Text("Términos y condiciones") },
+        text = { Text(Terminos.TEXTO, modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall) })
 }
 
 /** Tras entrar: ofrecer activar la huella (hay que confirmarla con el sensor). */

@@ -14,8 +14,8 @@ android {
         applicationId = "com.sebas.acompanante"
         minSdk = 26   // Android 8: canales de notificación y AudioFocusRequest; cubre >95 % de móviles
         targetSdk = 37   // Android 17 (móvil de pruebas: Galaxy Z Fold, One UI 9)
-        versionCode = 217
-        versionName = "2.1.1-pr5-admin"
+        versionCode = 218
+        versionName = "2.1.1-combo"
     }
     buildFeatures { compose = true; buildConfig = true }
     // Supabase compartido «Hablamos» (jmsibppfxgotrokgeorm), esquema «acompanante». La clave publicable es PÚBLICA por diseño (RLS protege los datos).

@@ -51,21 +51,23 @@ fun AcompananteApp() {
     val tabsBase = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
         Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Grupos", 0, 0), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
     val ancho = esAncho(LocalAncho.current)
-    // PR5: la pestaña Admin solo existe si el servidor dice que esta cuenta es el administrador general (es_superadmin()).
+    // PR5 + PR7: la pestaña Admin y el panel maestro solo existen si el servidor dice que esta cuenta es el administrador general (es_superadmin()).
     val ctx = LocalContext.current
     var esAdmin by remember { mutableStateOf(runCatching { Settings(ctx).esSuperadminCache }.getOrDefault(false)) }
+    var panel by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { runCatching { AdminSupabase(Settings(ctx)).esSuperadmin() } }.onSuccess { esAdmin = it; Settings(ctx).esSuperadminCache = it }
     }
     LaunchedEffect(esAdmin) { if (!esAdmin && tab == 5) tab = 0 }
     val tabs = if (esAdmin) tabsBase + Pestana("Admin", 0, 0) else tabsBase
+    if (panel && esAdmin) { PanelMaestro(onCerrar = { panel = false }); return }
     @Composable fun icono(i: Int) = if (tabs[i].nombre == "Admin") Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.AdminPanelSettings else androidx.compose.material.icons.Icons.Outlined.AdminPanelSettings, null)
         else if (tabs[i].icono == 0) Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.Group else androidx.compose.material.icons.Icons.Outlined.Group, null)
         else Icon(painterResource(if (tab == i) tabs[i].iconoSel else tabs[i].icono), null)
     val contenido: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.fillMaxHeight().then(if (ancho) Modifier.widthIn(max = 840.dp) else Modifier).fillMaxWidth()) {
-                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); 5 -> if (esAdmin) Admin() else Ajustes(); else -> Ajustes() } }
+                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); 5 -> if (esAdmin) Admin() else Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null); else -> Ajustes(onPanelMaestro = if (esAdmin) ({ panel = true }) else null) } }
         }
     }
     if (ancho) Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -151,8 +153,26 @@ fun Inicio(onDespertador: () -> Unit = {}) {
     }
 }
 
+/** Aviso honesto de supervisión (mi_supervision) y, para el administrador, acceso al panel maestro. */
 @Composable
-fun Ajustes() {
+private fun TarjetaSupervision(onPanelMaestro: (() -> Unit)?) {
+    val c = LocalContext.current
+    var sup by remember { mutableStateOf<Supervisado?>(null) }
+    var cargado by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        sup = withContext(Dispatchers.IO) { runCatching { com.sebas.acompanante.net.SupervisionApi(Settings(c)).miSupervision() }.getOrNull() }
+        cargado = true
+    }
+    Text("Te supervisa el administrador", fontWeight = FontWeight.Bold)
+    val cats = sup?.categorias?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "ubicación, tareas, alarmas y alertas"
+    Text("El administrador de la familia puede ver tu $cats en todo momento. No hay modo invisible: tus ajustes de grupo solo afectan a lo que ven otros miembros, no el administrador.", color = Pal.suave, style = MaterialTheme.typography.bodySmall)
+    sup?.ultimaConsulta?.let { Text("Miró tu ficha por última vez: ${MaestroLogica.horaLocal(it)}", color = Pal.suave, style = MaterialTheme.typography.bodySmall) }
+    if (cargado && sup == null) Text("(El detalle de supervisión se mostrará cuando el servidor lo tenga disponible.)", color = Pal.suave, style = MaterialTheme.typography.bodySmall)
+    if (onPanelMaestro != null) { Spacer(Modifier.height(8.dp)); Button(onPanelMaestro) { Text("Abrir panel maestro") } }
+}
+
+@Composable
+fun Ajustes(onPanelMaestro: (() -> Unit)? = null) {
     val c = LocalContext.current; val s = remember { Settings(c) }; val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }; tick.let { }
     var codigo by remember { mutableStateOf("") }; var msg by remember { mutableStateOf("") }
@@ -163,6 +183,8 @@ fun Ajustes() {
         item { Titulo("Ajustes") }
         item { Seccion("Cuenta") }
         item { Tarjeta { TarjetaCuenta() } }
+        item { Seccion("Supervisión") }
+        item { Tarjeta { TarjetaSupervision(onPanelMaestro) } }
         item { Seccion("Aspecto") }
         item { Tarjeta { TarjetaAspecto() } }
         item { Seccion("Asistente") }

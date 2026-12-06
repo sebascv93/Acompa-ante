@@ -41,8 +41,8 @@ class CapturasTestPr3 {
     }
     private val miembros = listOf(Miembro("yo", "sebas", "Sebas", "admin"), Miembro("a", "ana", "Ana", "miembro"), Miembro("l", "luis", "Luis", "miembro"))
     private val grupos = listOf(
-        Grupo("g1", "Familia Carrasco", "familia", 300, "admin", true, null, true, miembros, Instant.now().plusSeconds(40 * 3600), 8),
-        Grupo("g2", "Amigos del pádel", "amigos", 300, "miembro", false, Instant.now().plusSeconds(3600), true, miembros.take(2)),
+        Grupo("g1", "Familia Carrasco", "familia", 300, "admin", true, true, miembros, Instant.now().plusSeconds(40 * 3600), 8),
+        Grupo("g2", "Amigos del pádel", "amigos", 300, "miembro", false, true, miembros.take(2)),
     )
     private val inv = listOf(Invitacion("i1", "Cumpleaños de Lucía", "amigos", "Marta", ""))
 

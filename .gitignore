@@ -38,3 +38,9 @@ aportes/ayudante1/RAM.txt
 .idea/
 .DS_Store
 *.swp
+
+# build logs del executor
+compile.log
+test.log
+capturas.log
+apk.log
