@@ -51,29 +51,32 @@ class AsistenteSupabase(private val s: Settings) : AsistenteBackend {
 /**
  * Tareas: se crean SIEMPRE con la RPC crear_tarea() de grupos v3 (PR #2), nunca con INSERT directo (la revisión del SQL retira
  * el INSERT directo sobre acompanante.tareas para authenticated). Si la función aún no está en el servidor, se avisa y la app
- * guarda la tarea solo en el móvil. Completar usa completar_tarea() y, si falta, el PATCH de v2.
+ * guarda la tarea solo en el móvil. Completar SOLO con completar_tarea() (ya aplicada en Supabase; sin PATCH de estado).
+ * Origen: con v3.1 crear_tarea acepta p_origen ('app'|'chat', por defecto 'app'). Se manda p_origen='chat' cuando la tarea
+ * viene del chat; si el servidor aún no conoce ese parámetro (sin v3.1), se reintenta sin él y la tarea queda como 'app'.
  */
-class TareasSupabase(private val s: Settings) : TareasBackend {
+class TareasSupabase(private val ajustes: () -> Settings, private val llamar: (String, JsonObject) -> JsonElement) : TareasBackend {
+    constructor(s: Settings) : this({ s }, { f, a -> Supabase.rpc(s, f, a) })
+    private val s get() = ajustes()
     override fun crear(texto: String, sitioId: String?, origen: String, asignado: String?, grupo: String?, compartida: Boolean): String {
+        fun args(conOrigen: Boolean) = buildJsonObject {
+            put("p_texto", texto); put("p_sitio", sitioId); put("p_asignado", asignado); put("p_grupo", grupo); put("p_compartida", compartida)
+            if (conOrigen) put("p_origen", "chat")
+        }
         val id = try {
-            Supabase.rpc(s, "crear_tarea", buildJsonObject {
-                put("p_texto", texto); put("p_sitio", sitioId); put("p_asignado", asignado); put("p_grupo", grupo); put("p_compartida", compartida)
-            })
+            try { llamar("crear_tarea", args(origen == "chat")) }
+            catch (e: Supabase.SbError) { if (origen == "chat" && Supabase.faltaFuncion(e)) llamar("crear_tarea", args(false)) else throw e }
         } catch (e: Supabase.SbError) {
             if (Supabase.faltaFuncion(e)) throw Supabase.SbError(404, "Guardar tareas en el servidor necesita la actualización de grupos (crear_tarea), aún sin aplicar.")
             throw e
         }
         return (id as? JsonPrimitive)?.contentOrNull ?: throw Supabase.SbError(-2, "Respuesta no válida del servidor")
     }
-    override fun completar(id: String) {
-        try { Supabase.rpc(s, "completar_tarea", buildJsonObject { put("p_tarea", id) }); return }
-        catch (e: Supabase.SbError) { if (!Supabase.faltaFuncion(e)) throw e }
-        Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "hecha") })
-    }
+    override fun completar(id: String) { llamar("completar_tarea", buildJsonObject { put("p_tarea", id) }) }
     override fun reabrir(id: String) = Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "pendiente") })
     /** v3.1: solo por la RPC cambiar_sitio_tarea (el servidor comprueba que eres el dueño y que el sitio es tuyo). Sin UPDATE directo. */
     override fun asignarSitio(id: String, sitioId: String?) {
-        try { Supabase.rpc(s, "cambiar_sitio_tarea", buildJsonObject { put("p_tarea", id); put("p_sitio", sitioId) }) }
+        try { llamar("cambiar_sitio_tarea", buildJsonObject { put("p_tarea", id); put("p_sitio", sitioId) }) }
         catch (e: Supabase.SbError) {
             if (Supabase.faltaFuncion(e)) throw Supabase.SbError(404, SIN_CAMBIAR_SITIO)
             throw e
