@@ -17,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +29,7 @@ import com.sebas.acompanante.*
 import com.sebas.acompanante.data.*
 import com.sebas.acompanante.logic.*
 import com.sebas.acompanante.net.Channel
+import com.sebas.acompanante.net.AdminSupabase
 import com.sebas.acompanante.sensors.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,15 +48,24 @@ fun AcompananteApp() {
     var despertador by rememberSaveable { mutableStateOf(false) }
     // Alta con invitación de grupo: abrir directamente en Grupos (allí sale la bienvenida).
     LaunchedEffect(com.sebas.acompanante.data.Sesion.irAGrupos.value) { if (com.sebas.acompanante.data.Sesion.irAGrupos.value) { tab = 3; despertador = false } }
-    val tabs = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
+    val tabsBase = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
         Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Grupos", 0, 0), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
     val ancho = esAncho(LocalAncho.current)
-    @Composable fun icono(i: Int) = if (tabs[i].icono == 0) Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.Group else androidx.compose.material.icons.Icons.Outlined.Group, null)
+    // PR5: la pestaña Admin solo existe si el servidor dice que esta cuenta es el administrador general (es_superadmin()).
+    val ctx = LocalContext.current
+    var esAdmin by remember { mutableStateOf(runCatching { Settings(ctx).esSuperadminCache }.getOrDefault(false)) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { runCatching { AdminSupabase(Settings(ctx)).esSuperadmin() } }.onSuccess { esAdmin = it; Settings(ctx).esSuperadminCache = it }
+    }
+    LaunchedEffect(esAdmin) { if (!esAdmin && tab == 5) tab = 0 }
+    val tabs = if (esAdmin) tabsBase + Pestana("Admin", 0, 0) else tabsBase
+    @Composable fun icono(i: Int) = if (tabs[i].nombre == "Admin") Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.AdminPanelSettings else androidx.compose.material.icons.Icons.Outlined.AdminPanelSettings, null)
+        else if (tabs[i].icono == 0) Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.Group else androidx.compose.material.icons.Icons.Outlined.Group, null)
         else Icon(painterResource(if (tab == i) tabs[i].iconoSel else tabs[i].icono), null)
     val contenido: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.fillMaxHeight().then(if (ancho) Modifier.widthIn(max = 840.dp) else Modifier).fillMaxWidth()) {
-                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); else -> Ajustes() } }
+                when (tab) { 0 -> if (despertador) Despertador { despertador = false } else Inicio { despertador = true }; 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); 5 -> if (esAdmin) Admin() else Ajustes(); else -> Ajustes() } }
         }
     }
     if (ancho) Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

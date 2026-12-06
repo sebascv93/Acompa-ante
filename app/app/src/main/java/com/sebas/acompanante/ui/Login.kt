@@ -40,7 +40,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PuertaSesion(app: @Composable () -> Unit) {
     when (Sesion.estado.value) {
-        Sesion.Estado.ABIERTA -> app()
+        Sesion.Estado.ABIERTA -> if (Sesion.debeCambiarPassword.value) PantallaCambioPassword() else app()
         Sesion.Estado.BLOQUEADA -> PantallaBloqueo()
         Sesion.Estado.SIN_SESION -> PantallaAcceso()
     }
@@ -48,7 +48,7 @@ fun PuertaSesion(app: @Composable () -> Unit) {
 
 /** Plegable: en la pantalla exterior (Compact) va todo en una columna; desplegado, la marca a la izquierda y el formulario a la derecha. */
 @Composable
-private fun MarcoAcceso(contenido: @Composable ColumnScope.() -> Unit) {
+internal fun MarcoAcceso(contenido: @Composable ColumnScope.() -> Unit) {
     val ancho = esAncho(LocalAncho.current)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (ancho) Row(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -76,7 +76,7 @@ private fun Marca(grande: Boolean) {
 }
 
 @Composable
-private fun CampoPassword(v: String, f: (String) -> Unit, etiqueta: String, ime: ImeAction = ImeAction.Next, error: Boolean = false) {
+internal fun CampoPassword(v: String, f: (String) -> Unit, etiqueta: String, ime: ImeAction = ImeAction.Next, error: Boolean = false) {
     var ver by remember { mutableStateOf(false) }
     OutlinedTextField(v, f, label = { Text(etiqueta) }, singleLine = true, isError = error, modifier = Modifier.fillMaxWidth(),
         visualTransformation = if (ver) VisualTransformation.None else PasswordVisualTransformation(),
@@ -113,7 +113,7 @@ fun PantallaAcceso() {
                 else Supabase.login(u, pass).let { sb ->
                     // Nombre del perfil (si falla la red, se usa el usuario)
                     val tmp = Settings(c); tmp.sbAccess = sb.access; tmp.sbRefresh = sb.refresh; tmp.sbExpira = sb.expira; tmp.cuentaId = sb.userId
-                    sb to (runCatching { Supabase.miPerfil(tmp)?.second }.getOrNull() ?: u)
+                    sb to (runCatching { Supabase.miPerfil(tmp)?.second }.onFailure { if (Supabase.esDesactivada(it)) throw it }.getOrNull() ?: u)
                 }
             } }
             ocupado = false
@@ -127,6 +127,7 @@ fun PantallaAcceso() {
     }
 
     MarcoAcceso {
+        Sesion.aviso.value?.let { Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp).semantics { contentDescription = "Aviso: $it" }) }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             SegmentedButton(!registro, { registro = false; error = null }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Entrar") }
             SegmentedButton(registro, { registro = true; error = null }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Crear cuenta") }
