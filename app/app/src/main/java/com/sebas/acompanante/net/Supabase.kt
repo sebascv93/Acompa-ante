@@ -131,6 +131,12 @@ object Supabase {
     fun faltaTabla(e: Throwable) = e is SbError && (e.pg == "PGRST205" || e.pg == "42P01" || e.pg == "PGRST106")
 
     // ---- tareas en la nube (por cuenta) ----
-    fun tareasListar(s: Settings): JsonArray =
-        req("GET", "/rest/v1/tareas?select=id,texto,estado,sitio_id,asignado_a,grupo_id,origen,creado&order=creado.desc", null, tokenValido(s), "acompanante") as? JsonArray ?: JsonArray(emptyList())
+    // v3: authenticated no tiene SELECT sobre tareas.sitio_id; se lee por la vista tareas_visibles
+    // (sitio_id va a null en relaciones de grupo). Sin v3 aún, la tabla de v2 con columnas explícitas.
+    const val COLUMNAS_TAREA = "id,duenyo,texto,estado,sitio_id,asignado_a,grupo_id,origen,creado"
+    fun tareasListar(s: Settings): JsonArray {
+        try { return get(s, "/rest/v1/tareas_visibles?select=$COLUMNAS_TAREA&order=creado.desc&limit=500") as? JsonArray ?: JsonArray(emptyList()) }
+        catch (e: SbError) { if (!faltaTabla(e)) throw e }
+        return get(s, "/rest/v1/tareas?select=$COLUMNAS_TAREA&order=creado.desc&limit=500") as? JsonArray ?: JsonArray(emptyList())
+    }
 }

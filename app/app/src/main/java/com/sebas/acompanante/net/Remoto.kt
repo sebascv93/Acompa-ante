@@ -71,9 +71,19 @@ class TareasSupabase(private val s: Settings) : TareasBackend {
         Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "hecha") })
     }
     override fun reabrir(id: String) = Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("estado", "pendiente") })
-    override fun asignarSitio(id: String, sitioId: String?) = Supabase.actualizar(s, "/rest/v1/tareas?id=eq.$id", buildJsonObject { put("sitio_id", sitioId) })
+    /** v3.1: solo por la RPC cambiar_sitio_tarea (el servidor comprueba que eres el dueño y que el sitio es tuyo). Sin UPDATE directo. */
+    override fun asignarSitio(id: String, sitioId: String?) {
+        try { Supabase.rpc(s, "cambiar_sitio_tarea", buildJsonObject { put("p_tarea", id); put("p_sitio", sitioId) }) }
+        catch (e: Supabase.SbError) {
+            if (Supabase.faltaFuncion(e)) throw Supabase.SbError(404, SIN_CAMBIAR_SITIO)
+            throw e
+        }
+    }
     override fun borrar(id: String) = Supabase.borrar(s, "/rest/v1/tareas?id=eq.$id")
 }
+
+/** Mensaje cuando el servidor aún no tiene cambiar_sitio_tarea (v3.1). */
+const val SIN_CAMBIAR_SITIO = "Cambiar el sitio de una tarea guardada en el servidor no está disponible todavía."
 
 class SitiosSupabase(private val s: Settings) : SitiosBackend {
     override fun guardar(id: String?, nombre: String, lat: Double, lon: Double, radioM: Int, tipo: String): String {
