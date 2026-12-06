@@ -103,7 +103,7 @@ Igual que 5.2 pero con todo en un único literal base64 de `{"mensaje": uuid, "t
 Inserta la respuesta fija `RECHAZO_FUERA_DE_TEMA` y deja el original en `rechazado` (`fuera_de_tema = true`).
 
 ### 5.5 `chat_reavisar() returns int` (solo `service_role` / `postgres`)
-Para cada mensaje `origen = 'app'` y `estado = 'nuevo'` con `creado` de hace más de 2 minutos, vuelve a llamar al mismo aviso que el trigger (`chat_enviar_aviso`). Devuelve cuántos avisó. No lo ejecuta la migración: a mano, o cada 2 minutos si se aplicó el script opcional de cron. Sin `webhook_bot_url` y `webhook_bot_clave` (siguen vacíos) el aviso no hace HTTP. El bot sigue leyendo y cerrando mensajes con `bot_pendientes`, `bot_responder`, `bot_responder_b64` y `bot_rechazar`.
+Si hay al menos un mensaje `origen = 'app'` y `estado = 'nuevo'` con `creado` de hace más de 2 minutos, llama **una sola vez** al mismo aviso que el trigger (`chat_enviar_aviso`), no un POST por mensaje. Devuelve cuántos pendientes detectó. No lo ejecuta la migración: a mano, o cada 2 minutos si se aplicó el script opcional de cron. Sin `webhook_bot_url` y `webhook_bot_clave` (siguen vacíos) el aviso no hace HTTP. El bot sigue leyendo y cerrando mensajes con `bot_pendientes`, `bot_responder`, `bot_responder_b64` y `bot_rechazar`.
 
 ## 6. Trigger que despierta al bot
 

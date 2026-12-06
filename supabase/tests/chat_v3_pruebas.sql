@@ -352,16 +352,21 @@ do $$ begin
   end if;
 end $$;
 
--- ---------- 13. chat_reavisar ----------
+-- ---------- 13. chat_reavisar: un solo aviso, aunque haya varios pendientes ----------
 reset role;
-select set_config('pruebas.viejos', (
-  select count(*)::text from acompanante.chat_mensajes
-   where origen = 'app' and estado = 'nuevo' and creado < clock_timestamp() - interval '2 minutes'), true);
-insert into acompanante.chat_mensajes(usuario_id, origen, tipo, texto, estado, creado)
-  values ('0b0b0b0b-0000-4000-8000-00000000000b', 'app', 'mensaje', 'reaviso viejo', 'nuevo', clock_timestamp() - interval '3 minutes');
-insert into acompanante.chat_mensajes(usuario_id, origen, tipo, texto, estado, creado)
-  values ('0b0b0b0b-0000-4000-8000-00000000000b', 'app', 'mensaje', 'reaviso reciente', 'nuevo', clock_timestamp());
-select pg_temp.ok(acompanante.chat_reavisar() = current_setting('pruebas.viejos')::int + 1, '13.1 chat_reavisar avisa solo los nuevo de más de 2 minutos');
+select set_config('pruebas.net0', case when to_regclass('net.llamadas') is null then '-1' else (select count(*)::text from net.llamadas) end, true);
+select pg_temp.ok(acompanante.chat_reavisar() = 0, '13.0 sin pendientes devuelve 0');
+select pg_temp.ok(current_setting('pruebas.net0') = '-1' or (select count(*) from net.llamadas) = current_setting('pruebas.net0')::bigint,
+  '13.0b cero pendientes => ninguna llamada a pg_net');
+insert into acompanante.chat_mensajes(usuario_id, origen, tipo, texto, estado, creado) values
+  ('0b0b0b0b-0000-4000-8000-00000000000b', 'app', 'mensaje', 'reaviso viejo 1', 'nuevo', clock_timestamp() - interval '3 minutes'),
+  ('0b0b0b0b-0000-4000-8000-00000000000b', 'app', 'mensaje', 'reaviso viejo 2', 'nuevo', clock_timestamp() - interval '4 minutes'),
+  ('0b0b0b0b-0000-4000-8000-00000000000b', 'app', 'mensaje', 'reaviso viejo 3', 'nuevo', clock_timestamp() - interval '5 minutes'),
+  ('0b0b0b0b-0000-4000-8000-00000000000b', 'app', 'mensaje', 'reaviso reciente', 'nuevo', clock_timestamp());
+select set_config('pruebas.net1', case when to_regclass('net.llamadas') is null then '-1' else (select count(*)::text from net.llamadas) end, true);
+select pg_temp.ok(acompanante.chat_reavisar() = 3, '13.1 varios pendientes: devuelve el número y avisa una sola vez');
+select pg_temp.ok(current_setting('pruebas.net1') = '-1' or (select count(*) from net.llamadas) = current_setting('pruebas.net1')::bigint + 1,
+  '13.1b varios pendientes => exactamente una llamada a pg_net');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"0b0b0b0b-0000-4000-8000-00000000000b","role":"authenticated"}', true);
 select pg_temp.debe_fallar($q$select acompanante.chat_reavisar()$q$, 'permission denied|permiso denegado', '13.2 authenticated no puede chat_reavisar');

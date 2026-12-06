@@ -457,24 +457,22 @@ create trigger chat_mensajes_avisar_bot after insert on acompanante.chat_mensaje
   for each row when (new.origen = 'app' and new.estado = 'nuevo')
   execute function acompanante.chat_avisar_bot();
 
--- Vuelve a avisar los mensajes que siguen en «nuevo» más de 2 minutos.
--- Solo service_role/postgres. A mano, o desde el script opcional de cron.
+-- Si hay al menos un mensaje «nuevo» de más de 2 minutos, lanza UN solo aviso.
+-- Devuelve cuántos pendientes detectó. Solo service_role/postgres. A mano, o desde el cron opcional.
 create or replace function acompanante.chat_reavisar() returns int
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
 declare
-  n int := 0;
-  r record;
+  n int;
 begin
-  for r in
+  select count(*) into n from (
     select m.id from acompanante.chat_mensajes m
      where m.origen = 'app' and m.estado = 'nuevo'
        and m.creado < clock_timestamp() - interval '2 minutes'
-     order by m.creado
      for update skip locked
-  loop
+  ) pendientes;
+  if n > 0 then
     perform acompanante.chat_enviar_aviso();
-    n := n + 1;
-  end loop;
+  end if;
   return n;
 end $$;
 

@@ -41,7 +41,7 @@ No llama a `cron.schedule`, no habilita extensiones ni lee `acompanante.secretos
 ### Opcional. Programar la limpieza diaria
 Solo con el **OK explícito de Sebas**. La migración no lo hace. Ejecutar `supabase/acompanante_v3_chat_cron_opcional.sql` (idempotente). Requiere `pg_cron` y la migración v3 ya aplicada. Crea dos trabajos, y no duplica los que ya existan:
 - `acompanante_limpiar_chat` (diario, 04:17 UTC) → `acompanante.limpiar_chat()`;
-- `acompanante_chat_reavisar` (cada 2 minutos) → `acompanante.chat_reavisar()`, que vuelve a avisar los mensajes en `nuevo` de más de 2 minutos.
+- `acompanante_chat_reavisar` (cada 2 minutos) → `acompanante.chat_reavisar()`, que si hay mensajes en `nuevo` de más de 2 minutos lanza un solo aviso y devuelve cuántos detectó.
 Sin este paso, nadie ejecuta esas funciones automáticamente. `webhook_bot_url` y `webhook_bot_clave` siguen sin configurar.
 
 ### 3. 🔒 Pruebas en el proyecto
