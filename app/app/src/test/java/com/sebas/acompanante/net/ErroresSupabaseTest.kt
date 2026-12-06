@@ -12,6 +12,9 @@ class ErroresSupabaseTest {
         assertEquals(Supabase.CUENTA_DESACTIVADA, m("Error: Cuenta desactivada (P0001)"))
         assertTrue(Supabase.esDesactivada(Supabase.SbError(400, m("cuenta desactivada"))))
         assertFalse(Supabase.esDesactivada(Supabase.SbError(400, "otra cosa")))
+        assertTrue(Supabase.esDebeCambiar(Supabase.SbError(403, Supabase.DEBE_CAMBIAR_PASSWORD)))
+        assertFalse(Supabase.esDesactivada(Supabase.SbError(403, Supabase.DEBE_CAMBIAR_PASSWORD)))
+        assertFalse(Supabase.esDebeCambiar(Supabase.SbError(400, m("cuenta desactivada"))))
     }
     @Test fun erroresDeAdministracionConLosTextosReales() {
         assertEquals("Solo el administrador general puede hacer eso.", m("solo el administrador general"))

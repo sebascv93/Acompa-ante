@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * El administrador general restableció la contraseña (debe_cambiar_password=true en la metadata): hay que elegir una nueva antes de seguir.
- * Es independiente del resto: solo PuertaSesion la muestra y nada más depende de ella. Auth PUT /auth/v1/user.
+ * Mientras tanto la sesión no se usa (ni en segundo plano). Solo este cambio de contraseña, por Auth PUT /auth/v1/user, y «Salir».
  */
 @Composable
 fun PantallaCambioPassword() {

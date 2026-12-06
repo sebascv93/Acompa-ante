@@ -2,6 +2,8 @@ package com.sebas.acompanante.net
 
 import com.sebas.acompanante.BuildConfig
 import com.sebas.acompanante.data.Settings
+import com.sebas.acompanante.logic.AdminLogica
+import com.sebas.acompanante.logic.SesionGate
 import kotlinx.serialization.json.*
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,9 +25,15 @@ object Supabase {
     class SbError(val code: Int, msg: String, val pg: String = "") : Exception(msg)
 
     const val CUENTA_DESACTIVADA = "Tu cuenta está desactivada. Habla con el administrador."
+    const val DEBE_CAMBIAR_PASSWORD = "Tienes que cambiar la contraseña antes de seguir."
     /** La app lo fija al arrancar (Sesion.cuentaDesactivada): cierra la sesión local y avisa en la pantalla de acceso. */
     @Volatile var alDesactivar: (() -> Unit)? = null
+    /** La app lo fija al arrancar: la marca pasó a true (o a false) y la interfaz tiene que enterarse. */
+    @Volatile var alDebeCambiarPassword: ((Boolean) -> Unit)? = null
     fun esDesactivada(e: Throwable) = e is SbError && e.message == CUENTA_DESACTIVADA
+    fun esDebeCambiar(e: Throwable) = e is SbError && e.message == DEBE_CAMBIAR_PASSWORD
+    private val puerta = Any()
+    @Volatile private var ultimaVigiliaMs = 0L
 
     fun correo(usuario: String) = usuario.trim().lowercase() + "@" + DOMINIO
 
@@ -138,9 +146,10 @@ object Supabase {
     fun refrescar(refresh: String): SesionSb =
         sesionDe(req("POST", "/auth/v1/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", refresh) }, null))
 
-    /** Cambio de contraseña propio (Auth PUT /auth/v1/user); borra la marca debe_cambiar_password de la metadata. */
+    /** Cambio de contraseña propio (Auth PUT /auth/v1/user); borra la marca debe_cambiar_password de la metadata. Único uso de la sesión mientras la marca está puesta. */
     fun cambiarPassword(s: Settings, nueva: String) {
-        req("PUT", "/auth/v1/user", buildJsonObject { put("password", nueva); putJsonObject("data") { put("debe_cambiar_password", false) } }, tokenValido(s))
+        val tok = tokenValido(s, SesionGate.Uso.CAMBIO_PASSWORD, vigilar = false)
+        req("PUT", "/auth/v1/user", buildJsonObject { put("password", nueva); putJsonObject("data") { put("debe_cambiar_password", false) } }, tok)
     }
 
     fun salir(access: String) { runCatching { req("POST", "/auth/v1/logout", buildJsonObject { }, access) } }
@@ -151,25 +160,113 @@ object Supabase {
         return req("POST", "/rest/v1/rpc/$funcion", args, tok, "acompanante")
     }
 
-    fun tokenValido(s: Settings): String {
-        if (s.sbAccess.isBlank()) throw SbError(401, "Inicia sesión")
-        if (System.currentTimeMillis() > s.sbExpira - 60_000 && s.sbRefresh.isNotBlank()) {
-            val n = refrescar(s.sbRefresh)
-            s.sbAccess = n.access; s.sbRefresh = n.refresh.ifBlank { s.sbRefresh }; s.sbExpira = n.expira
+    /**
+     * Access token vigente. Si toca renovar, copia debe_cambiar_password de la respuesta:
+     * con la marca puesta no devuelve el token (salvo [SesionGate.Uso.CAMBIO_PASSWORD]).
+     * Con la marca ya guardada ni renueva: renovar sería seguir usando la sesión.
+     */
+    fun tokenValido(s: Settings, uso: SesionGate.Uso = SesionGate.Uso.NORMAL, vigilar: Boolean = true): String {
+        val access = synchronized(puerta) {
+            val ahora = System.currentTimeMillis()
+            val local = SesionGate.Local(s.sbAccess, s.sbRefresh, s.sbExpira, s.debeCambiarPassword)
+            when (val sig = SesionGate.siguiente(local, ahora, uso)) {
+                SesionGate.Siguiente.SinSesion -> throw SbError(401, "Inicia sesión")
+                SesionGate.Siguiente.Bloqueado -> throw SbError(403, DEBE_CAMBIAR_PASSWORD)
+                is SesionGate.Siguiente.Usar -> sig.access
+                SesionGate.Siguiente.Renovar -> {
+                    val n = refrescar(local.refresh)
+                    when (val t = SesionGate.trasRenovar(local, n.access, n.refresh, n.expira, n.debeCambiarPassword, uso)) {
+                        is SesionGate.TrasRenovar.Bloqueado -> { aplicar(s, t.estado); throw SbError(403, DEBE_CAMBIAR_PASSWORD) }
+                        is SesionGate.TrasRenovar.Permitido -> { aplicar(s, t.estado); t.estado.access }
+                    }
+                }
+            }
         }
-        return s.sbAccess
+        if (vigilar && uso == SesionGate.Uso.NORMAL) vigilarCon(s, access, forzar = false)
+        return access
     }
 
-    /** Perfil propio (usuario y nombre). */
+    /** Sincronización, cercanía, avisos y el latido: false si no hay que tocar la red de la cuenta. */
+    fun sesionUtilizable(s: Settings) = SesionGate.sesionUtilizable(s.sbAccess, s.debeCambiarPassword, s.asistenteDemo)
+
+    /**
+     * Comprueba la marca de contraseña (GET /auth/v1/user) y yo_activo().
+     * false: no hay sesión usable, o la cuenta quedó desactivada (y ya se cerró).
+     * Si yo_activo aún no está en el servidor, no cierra la sesión.
+     */
+    fun vigilarCuenta(s: Settings, forzar: Boolean = false): Boolean {
+        if (!sesionUtilizable(s)) return false
+        val tok = try { tokenValido(s, vigilar = false) }
+            catch (e: SbError) { return !(esDebeCambiar(e) || esDesactivada(e) || e.code == 401) }
+        return try { vigilarCon(s, tok, forzar); true }
+            catch (e: SbError) { !(esDesactivada(e) || esDebeCambiar(e)) }
+    }
+
+    /** Perfil propio (usuario y nombre). Si la RLS devuelve 0 filas, se confirma con yo_activo antes de darlo por vacío. */
     fun miPerfil(s: Settings): Pair<String, String>? {
-        val tok = tokenValido(s)
-        val el = req("GET", "/rest/v1/perfiles?select=usuario,nombre&id=eq.${s.cuentaId}", null, tok, "acompanante")
+        val el = get(s, "/rest/v1/perfiles?select=usuario,nombre&id=eq.${s.cuentaId}")
         val o = (el as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
         return (o["usuario"]?.jsonPrimitive?.contentOrNull ?: "") to (o["nombre"]?.jsonPrimitive?.contentOrNull ?: "")
     }
 
     // ---- acceso genérico (columnas siempre explícitas en los SELECT) ----
-    fun get(s: Settings, ruta: String): JsonElement = req("GET", ruta, null, tokenValido(s), "acompanante")
+    fun get(s: Settings, ruta: String): JsonElement {
+        val tok = tokenValido(s)
+        val el = req("GET", ruta, null, tok, "acompanante")
+        if (el is JsonArray && SesionGate.accionTrasSelect(el.size) == SesionGate.AccionSelect.CONFIRMAR_CON_YO_ACTIVO) {
+            try { vigilarCon(s, tok, forzar = true) }
+            catch (e: SbError) { if (esDesactivada(e) || esDebeCambiar(e)) throw e }
+        }
+        return el
+    }
+
+    private fun aplicar(s: Settings, e: SesionGate.Estado) {
+        s.sbAccess = e.access; s.sbRefresh = e.refresh; s.sbExpira = e.expira
+        if (s.debeCambiarPassword != e.debeCambiarPassword) {
+            s.debeCambiarPassword = e.debeCambiarPassword
+            alDebeCambiarPassword?.invoke(e.debeCambiarPassword)
+        }
+    }
+
+    /** Marca leída de GET /auth/v1/user. null si no viene la clave o no hubo red. */
+    private fun leerMarca(token: String): Boolean? = try {
+        val el = req("GET", "/auth/v1/user", null, token)
+        AdminLogica.marcaDebeCambiarPassword(el as? JsonObject)
+    } catch (e: SbError) {
+        if (e.code == -1) null else throw e
+    }
+
+    /** RPC yo_activo() (v3.3, ya concedida a authenticated). No crea nada en el servidor. */
+    private fun consultarYoActivo(token: String): SesionGate.Vigilia = try {
+        val el = req("POST", "/rest/v1/rpc/yo_activo", buildJsonObject { }, token, "acompanante")
+        SesionGate.interpretarYoActivo(SesionGate.booleanoYoActivo(el))
+    } catch (e: SbError) {
+        when {
+            faltaFuncion(e) -> SesionGate.Vigilia.DESCONOCIDA
+            esDesactivada(e) -> SesionGate.Vigilia.DESACTIVADA
+            else -> throw e
+        }
+    }
+
+    private fun vigilarCon(s: Settings, token: String, forzar: Boolean) {
+        val ahora = System.currentTimeMillis()
+        if (!SesionGate.tocaVigilar(ultimaVigiliaMs, ahora, forzar)) return
+        try {
+            if (leerMarca(token) == true) {
+                if (!s.debeCambiarPassword) { s.debeCambiarPassword = true; alDebeCambiarPassword?.invoke(true) }
+                throw SbError(403, DEBE_CAMBIAR_PASSWORD)
+            }
+            when (consultarYoActivo(token)) {
+                SesionGate.Vigilia.ACTIVA, SesionGate.Vigilia.DESCONOCIDA -> ultimaVigiliaMs = ahora
+                SesionGate.Vigilia.DESACTIVADA -> { ultimaVigiliaMs = 0L; alDesactivar?.invoke(); throw SbError(403, CUENTA_DESACTIVADA) }
+            }
+        } catch (e: SbError) {
+            if (esDesactivada(e) || esDebeCambiar(e)) throw e
+            if (e.code == -1 || !forzar) return
+            throw e
+        }
+    }
+
     fun actualizar(s: Settings, ruta: String, cambios: JsonObject) { req("PATCH", ruta, cambios, tokenValido(s), "acompanante", "return=minimal") }
     fun borrar(s: Settings, ruta: String) { req("DELETE", ruta, null, tokenValido(s), "acompanante", "return=minimal") }
 

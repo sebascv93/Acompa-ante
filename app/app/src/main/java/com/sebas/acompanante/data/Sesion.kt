@@ -2,6 +2,7 @@ package com.sebas.acompanante.data
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import com.sebas.acompanante.logic.SesionGate
 import com.sebas.acompanante.net.Supabase
 
 /**
@@ -9,7 +10,8 @@ import com.sebas.acompanante.net.Supabase
  * - Los tokens viven en EncryptedSharedPreferences (Keystore), nunca en claro ni en logs.
  * - «Mantener sesión» desmarcado: al arrancar la app de nuevo se borra la sesión y se pide entrar otra vez.
  * - Huella activada: la sesión se guarda, pero la app arranca BLOQUEADA y solo la abre la huella (BiometricPrompt, clase fuerte)
- *   o la contraseña. Los servicios en segundo plano siguen funcionando con la sesión guardada.
+ *   o la contraseña. Los servicios en segundo plano siguen con la sesión guardada.
+ * - Si hay que cambiar la contraseña, ni la interfaz ni el segundo plano usan la sesión hasta que se cambie.
  */
 object Sesion {
     enum class Estado { SIN_SESION, BLOQUEADA, ABIERTA }
@@ -25,7 +27,7 @@ object Sesion {
     }
     /** Mensaje para la pantalla de acceso cuando la sesión se cerró sola (cuenta desactivada). */
     val aviso = mutableStateOf<String?>(null)
-    /** El servidor pide cambiar la contraseña (restablecida por el administrador). Solo la lee PuertaSesion. */
+    /** El servidor pide cambiar la contraseña. La lee la interfaz y también la red: con esto puesto no hay sesión usable. */
     val debeCambiarPassword = mutableStateOf(false)
 
     private fun hayTokens(s: Settings) = s.sbRefresh.isNotBlank() && s.cuentaId.isNotBlank()
@@ -33,13 +35,19 @@ object Sesion {
     /** Se llama una vez por proceso (App.onCreate). */
     fun alArrancar(c: Context) {
         val s = Settings(c)
-        Supabase.alDesactivar = { cuentaDesactivada(c.applicationContext) }
+        val app = c.applicationContext
+        Supabase.alDesactivar = { cuentaDesactivada(app) }
+        Supabase.alDebeCambiarPassword = { debeCambiarPassword.value = it }
         debeCambiarPassword.value = s.debeCambiarPassword
         estado.value = when {
             !hayTokens(s) -> Estado.SIN_SESION
             s.huellaActivada && Huella.disponible(c) -> Estado.BLOQUEADA
             !s.mantenerSesion -> { borrarTokens(s); Estado.SIN_SESION }
             else -> Estado.ABIERTA
+        }
+        // Cuenta desactivada o contraseña restablecida mientras el proceso estaba parado: se entera al arrancar, también con la huella echada.
+        if (SesionGate.sesionUtilizable(s.sbAccess, s.debeCambiarPassword)) {
+            Thread({ runCatching { Supabase.vigilarCuenta(Settings(app), forzar = true) } }, "vigilia-cuenta").start()
         }
     }
 
