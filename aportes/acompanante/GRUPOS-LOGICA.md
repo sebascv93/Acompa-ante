@@ -1,9 +1,9 @@
 # Grupos v3: tareas compartidas, gestión del grupo, visibilidad y cercanía
 
-Versión 1.2.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
-Implementación: `supabase/acompanante_v3_grupos.sql` (requiere `acompanante_v2.sql` ya aplicado; idempotente; solo esquema `acompanante`; no programa nada ni habilita extensiones).
+Versión 1.3.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
+Implementación: `supabase/acompanante_v3_grupos.sql` y, después, `supabase/acompanante_v3_1_sitio_tarea.sql` (requieren `acompanante_v2.sql` ya aplicado; idempotentes; solo esquema `acompanante`; no programan nada ni habilitan extensiones). `v3_1` no modifica el fichero de v3_grupos.
 Orden y marcha atrás: `supabase/LEEME-ORDEN.md` y `supabase/acompanante_v3_grupos_rollback.sql` (devuelve el esquema al estado de v2).
-Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (131 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos).
+Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (131 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos). El cambio de sitio: `supabase/tests/sitio_tarea_v3_1_pruebas.sql` (15 comprobaciones) y `supabase/tests/sitio_tarea_v3_1_estructura.sql`. Orden local: v2 → v3_grupos → v3_1, dos veces; rollback de v3_1 (drop de la función, se puede repetir) y otra vez v3_1: 15/15 y catálogo OK.
 Independiente del chat (`acompanante_v3_chat.sql`): se pueden aplicar en cualquier orden. v3_grupos va siempre después de v2.
 
 ## 1. Modelo (qué cambia)
@@ -34,6 +34,10 @@ Tipos de tarea vistos desde un usuario: **mía** (soy el dueño), **para mí** (
   - **20 al día** del mismo usuario hacia la misma persona asignada → `demasiadas tareas para esa persona`.
   - **500 tareas pendientes** cuyo dueño es quien llama (completar, cancelar o borrar libera hueco) → `demasiadas tareas pendientes`.
 - Otros errores: `sin sesión`, `texto no válido`, `una tarea compartida necesita grupo`, `una tarea compartida no lleva asignado`, `no eres miembro de ese grupo`, `el asignado no es de ese grupo`, `el asignado no comparte grupo contigo`, `sitio no válido`.
+
+### `cambiar_sitio_tarea(p_tarea uuid, p_sitio uuid) returns void`
+Está en `acompanante_v3_1_sitio_tarea.sql` (después de v3_grupos). **La app cambia el sitio con esta RPC, no con un PATCH de `sitio_id`.** Solo el dueño. `p_sitio` es `null` o un sitio suyo. Pone `actualizado = clock_timestamp()`. No toca una tarea cancelada. En una compartida, los demás miembros siguen viendo `sitio_id` y `sitio_nombre` a null.
+Errores: `sin sesión`, `no autorizado` (no es tuya, o no existe), `sitio no válido`, `la tarea está cancelada`.
 
 ### `completar_tarea(p_tarea uuid) returns void`
 La pueden completar el dueño, el asignado o, si es compartida, cualquier miembro del grupo. **Una compartida se completa una sola vez para todo el grupo**: la primera vez pasa a `hecha` y el servidor guarda `completada_por` / `completada_en`. Si ya está hecha, no hace nada y no cambia quién la completó. Errores: `tarea no encontrada` (también si no tienes permiso) y `la tarea está cancelada`.
@@ -134,6 +138,7 @@ Lo hace el trigger `miembros_al_salir` (AFTER DELETE en `miembros`), así que va
 ## 6. Lo que tiene que hacer la app (resumen para Lumi)
 - Crear tareas **solo** con `crear_tarea`, también al aceptar una propuesta del chat. No hay `INSERT` directo.
 - Listar con `mis_tareas()` (o `tareas_visibles`). En una compartida, `sitio_id` y `sitio_nombre` son null, y `completada_por_nombre` dice quién la cerró para todos. Completar con `completar_tarea` (o UPDATE de `estado` entre pendiente y hecha).
+- Cambiar el sitio con `cambiar_sitio_tarea`, no con un PATCH de `sitio_id`. Vale en una tarea pendiente o hecha; no en una cancelada. Los demás miembros del grupo siguen sin ver el sitio.
 - No intentar cambiar `duenyo`. No reabrir una cancelada si no eres el dueño.
 - Grupo: `salir_grupo`, `transferir_admin`, `borrar_grupo`, `quitar_miembro`. Si el error nombra `transferir_admin` o `borrar_grupo`, ofrecer esa acción. El último miembro no sale: borra el grupo.
 - `anadir_miembro` solo invita, y la invitación caduca a los 7 días (`invitación caducada` si se acepta tarde; `mis_invitaciones` no la enseña). Mostrar `mis_invitaciones()`, y `aceptar_invitacion` / `rechazar_invitacion`.
@@ -164,4 +169,5 @@ PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.
 - `anadir_miembro` es una invitación que la otra persona acepta, y caduca a los 7 días.
 - En `relacion = 'grupo'`, `sitio_id` y `sitio_nombre` son null. `authenticated` no tiene `INSERT` en `tareas`.
 - La app usa `rotar_clave` por defecto. `regenerar_clave` no es el camino normal.
+- La app cambia el sitio de una tarea con `cambiar_sitio_tarea`, no con un PATCH de `sitio_id`.
 - `authenticated` no puede cambiar `duenyo` ni reabrir una tarea cancelada si no es el dueño.
