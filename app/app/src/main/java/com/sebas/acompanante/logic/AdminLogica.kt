@@ -86,8 +86,19 @@ object AdminLogica {
         return meta["debe_cambiar_password"]?.let(::booleano) == true
     }
 
+    /**
+     * El código de familia se reutiliza en todas las cuentas nuevas hasta que se genera otro.
+     * No es de un solo uso. Rotarlo puede tardar una hora (no «unos minutos»).
+     */
+    const val CODIGO_SE_REUTILIZA = "Se puede usar para crear varias cuentas, hasta que se genere uno nuevo."
+    const val ROTACION_PUEDE_TARDAR = "La rotación puede tardar hasta una hora."
+    const val ROTACION_TARDA = "$ROTACION_PUEDE_TARDAR Vuelve a probar más tarde."
+    const val AVISO_CODIGO_NUEVO = "El código anterior ya no funciona. $CODIGO_SE_REUTILIZA Cópialo: no se puede volver a consultar."
+    const val AVISO_PASSWORD = "Anota esta contraseña: no se puede volver a consultar. Díctasela en persona: tendrá que cambiarla al entrar."
+    const val CONFIRMAR_RESET = "Se crea una contraseña temporal. Anótala, porque no se puede volver a consultar. La actual deja de valer y tendrá que cambiarla al entrar."
+
     /** Texto para compartir el código de familia. */
-    fun textoCompartirCodigo(codigo: String) = "Código de familia de Acompañante: $codigo\nSe usa una sola vez al crear la cuenta."
+    fun textoCompartirCodigo(codigo: String) = "Código de familia de Acompañante: $codigo\n$CODIGO_SE_REUTILIZA"
     fun textoCompartirPassword(usuario: String, temporal: String) = "Contraseña temporal de Acompañante para $usuario: $temporal\nTendrás que cambiarla al entrar."
 
     fun resumenAcceso(u: UsuarioAdmin, ahora: Instant, zona: java.time.ZoneId = java.time.ZoneId.of("Europe/Madrid")): String {

@@ -68,4 +68,18 @@ class AdminLogicaTest {
         assertTrue(AdminLogica.textoCompartirCodigo("AB12-CD34").contains("AB12-CD34"))
         assertTrue(AdminLogica.textoCompartirPassword("ana", "Tmp-9x").let { it.contains("Tmp-9x") && it.contains("ana") })
     }
+    @Test fun elCodigoSeReutilizaYLaRotacionPuedeTardarUnaHora() {
+        val textos = listOf(
+            AdminLogica.textoCompartirCodigo("AB12-CD34"), AdminLogica.CODIGO_SE_REUTILIZA, AdminLogica.AVISO_CODIGO_NUEVO,
+            AdminLogica.ROTACION_PUEDE_TARDAR, AdminLogica.ROTACION_TARDA, AdminLogica.AVISO_PASSWORD, AdminLogica.CONFIRMAR_RESET,
+        )
+        textos.forEach {
+            assertFalse(it.lowercase(), it.lowercase().contains("una sola vez"))
+            assertFalse(it.lowercase(), it.lowercase().contains("unos minutos"))
+            assertFalse(it.lowercase(), it.lowercase().contains("antes de salir"))
+        }
+        assertTrue(AdminLogica.CODIGO_SE_REUTILIZA.contains("varias cuentas"))
+        assertTrue(AdminLogica.ROTACION_TARDA.contains("una hora"))
+        assertTrue(AdminLogica.textoCompartirCodigo("ZZ").contains(AdminLogica.CODIGO_SE_REUTILIZA))
+    }
 }
