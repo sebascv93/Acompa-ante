@@ -48,7 +48,7 @@ object Supabase {
         } finally { c.disconnect() }
     }
 
-    private fun mensaje(el: JsonElement, code: Int): String {
+    internal fun mensaje(el: JsonElement, code: Int): String {
         val o = el as? JsonObject
         val m = listOf("msg", "message", "error_description", "error").firstNotNullOfOrNull { k -> (o?.get(k) as? JsonPrimitive)?.contentOrNull } ?: "Error $code"
         return when {
@@ -60,6 +60,10 @@ object Supabase {
             m.contains("demasiados intentos", true) -> "Demasiados intentos. Espera unos minutos."
             m.contains("solo el administrador", true) -> "Solo el administrador del grupo puede hacer eso."
             m.contains("no existe ese usuario", true) -> "No existe ningún usuario con ese nombre."
+            // cambiar_sitio_tarea (v3.1)
+            m.contains("no autorizado", true) -> "Solo quien creó la tarea puede cambiarle el sitio."
+            m.contains("sitio no válido", true) -> "Ese sitio no es tuyo o ya no existe. Elige otro."
+            m.contains("la tarea está cancelada", true) -> "Esa tarea está cancelada y no se puede cambiar."
             m.contains("demasiados mensajes", true) -> "Has escrito muchos mensajes seguidos. Espera unos minutos y vuelve a probar."
             m.contains("texto no válido", true) -> "El texto está vacío o es demasiado largo (máximo 2000 caracteres)."
             m.contains("propuesta no encontrada", true) -> "Esa propuesta ya no existe."
