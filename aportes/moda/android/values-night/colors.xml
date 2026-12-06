@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Acompañante, modo oscuro. -->
+<resources>
+    <color name="color_fondo">#1A1511</color>
+    <color name="color_superficie">#2B231C</color>
+    <color name="color_superficie_2">#3A3028</color>
+    <color name="color_texto">#F3EBE2</color>
+    <color name="color_texto_suave">#C4B6A8</color>
+    <color name="color_acento">#E39A72</color>
+    <color name="color_acento_texto">#1A1511</color>
+    <color name="color_ok">#8FCB9A</color>
+    <color name="color_aviso">#E8B84A</color>
+    <color name="color_error">#E87A72</color>
+    <color name="color_borde">#4A3F36</color>
+    <color name="color_tema">#1A1511</color>
+    <color name="md_primary">#E39A72</color>
+    <color name="md_on_primary">#1A1511</color>
+    <color name="md_primary_container">#5A2A1C</color>
+    <color name="md_on_primary_container">#F5D4C6</color>
+    <color name="md_background">#1A1511</color>
+    <color name="md_surface">#2B231C</color>
+    <color name="md_on_surface">#F3EBE2</color>
+    <color name="md_outline">#4A3F36</color>
+    <color name="ic_launcher_background">#B54A2A</color>
+</resources>

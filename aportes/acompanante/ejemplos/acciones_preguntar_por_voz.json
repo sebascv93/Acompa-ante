@@ -1,0 +1,63 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "acciones",
+  "id_mensaje": "e3c4d5a6-1111-4b22-8c33-abcdef000001",
+  "id_correlacion": "b91e0c55-2c77-4d08-9a3f-4e6d8c1b2a10",
+  "id_idempotencia": "idem_resp_b91e0c55-2c77-4d08-9a3f-4e6d8c1b2a10",
+  "marca_tiempo": "2026-12-03T16:05:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "acciones": [
+      {
+        "tipo_accion": "preguntar_por_voz",
+        "id_accion": "aaaaaaaa-1111-4222-8333-000000000001",
+        "id_pregunta": "aaaaaaaa-1111-4222-8333-000000000001",
+        "texto_voz": "Estás cerca de casa de papá y del cliente del centro. ¿A cuál vas? Si no vas a ninguno, di a ninguno.",
+        "texto_pantalla": "¿A cuál vas?",
+        "opciones": [
+          {
+            "id": "sit_casa_papa",
+            "nombre": "Casa de papá",
+            "etiquetas": [
+              "casa de papá",
+              "casa de papa",
+              "papá",
+              "papa",
+              "lo de papá",
+              "casa de mi padre"
+            ]
+          },
+          {
+            "id": "sit_cliente_ronda_ejemplo",
+            "nombre": "Cliente del centro (ejemplo)",
+            "etiquetas": [
+              "el cliente",
+              "cliente",
+              "cliente del centro"
+            ]
+          },
+          {
+            "id": "ninguno",
+            "nombre": "A ninguno",
+            "etiquetas": [
+              "a ninguno",
+              "ninguno",
+              "ninguna",
+              "a ningún sitio",
+              "cancelar",
+              "nada"
+            ]
+          }
+        ],
+        "timeout_escucha_s": 15,
+        "reintentos_escucha": 1
+      }
+    ],
+    "version_snapshot": 4
+  }
+}

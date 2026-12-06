@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/acciones/preguntar_por_voz.schema.json",
+  "title": "Acción preguntar_por_voz",
+  "description": "La app resuelve la opción en local (alias o botones) y envía voice_answer. En coche (IN_VEHICLE) pregunta a manos libres si preguntar_por_voz_en_coche está activado (por defecto); si está desactivado, aplaza la pregunta a coche_fin. En horas silenciosas, preferir botones en la notificación, sin micro, salvo que Sebas pida responder por voz.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_accion",
+    "id_accion",
+    "texto_voz",
+    "opciones"
+  ],
+  "properties": {
+    "tipo_accion": {
+      "const": "preguntar_por_voz"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "id_pregunta": {
+      "type": "string"
+    },
+    "texto_voz": {
+      "type": "string"
+    },
+    "texto_pantalla": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "opciones": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "$ref": "../defs.schema.json#/$defs/opcion_voz"
+      }
+    },
+    "timeout_escucha_s": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 30,
+      "default": 15
+    },
+    "reintentos_escucha": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 1
+    }
+  }
+}

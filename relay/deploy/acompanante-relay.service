@@ -1,0 +1,48 @@
+# Unidad systemd de EJEMPLO. No instalarla desde este prototipo:
+# Byte es quien integra y despliega en poli0.
+#
+# Sugerencia: el relé escucha solo en 127.0.0.1 y un Caddy/nginx ya existente
+# en poli0 termina TLS (Let's Encrypt). Si no hay proxy, usar RELAY_TLS=1 y
+# un certificado real, no el autofirmado de pruebas.
+#
+#
+# Colocar, cuando Byte lo decida:
+#   /opt/acompanante-relay/relay.py
+#   /etc/acompanante-relay.env   (chmod 600)
+#   /var/lib/acompanante-relay   (chown del usuario del servicio)
+#
+# Instalar (SOLO Byte, en poli0):
+#   sudo cp deploy/acompanante-relay.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now acompanante-relay
+
+[Unit]
+Description=Relé HTTPS Acompañante (Byte, basado en Ayudante1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=acompanante
+Group=acompanante
+WorkingDirectory=/opt/acompanante-relay
+EnvironmentFile=/etc/acompanante-relay.env
+ExecStart=/usr/bin/python3 /opt/acompanante-relay/relay.py
+Restart=on-failure
+RestartSec=3
+
+# poli0 tiene 1 GB de RAM y va justo: techo holgado respecto al reposo medido.
+MemoryMax=64M
+TasksMax=64
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/acompanante-relay
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

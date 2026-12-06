@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/acciones/sugerencia.schema.json",
+  "title": "Acción sugerencia",
+  "description": "Sugerencia según hábitos. La app no ejecuta 'propuesta'. En horas silenciosas, solo notificación sin voz.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_accion",
+    "id_accion",
+    "texto"
+  ],
+  "properties": {
+    "tipo_accion": {
+      "const": "sugerencia"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "id_sugerencia": {
+      "type": "string"
+    },
+    "texto": {
+      "type": "string"
+    },
+    "texto_voz": {
+      "type": "string"
+    },
+    "notificacion": {
+      "type": "boolean",
+      "default": true
+    },
+    "voz": {
+      "type": "boolean",
+      "default": true
+    },
+    "pedir_confirmacion_voz": {
+      "type": "boolean",
+      "default": true
+    },
+    "propuesta": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Solo informativa. La app NUNCA la ejecuta. Si Sebas dice que sí (voice_answer o botón), el bot enviará la acción real."
+    }
+  }
+}

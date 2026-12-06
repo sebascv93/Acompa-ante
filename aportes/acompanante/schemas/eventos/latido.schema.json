@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/latido.schema.json",
+  "title": "Evento latido",
+  "description": "WorkManager cada 15 min. Batería y última actividad. Sin coordenadas ni rastro de ubicación.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "bateria_pct"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "latido"
+    },
+    "bateria_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "en_coche": {
+      "type": "boolean"
+    },
+    "actividad": {
+      "$ref": "../defs.schema.json#/$defs/actividad"
+    },
+    "version_app": {
+      "type": "string"
+    },
+    "version_snapshot": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "permisos_ok": {
+      "type": "boolean"
+    },
+    "acciones_pendientes": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

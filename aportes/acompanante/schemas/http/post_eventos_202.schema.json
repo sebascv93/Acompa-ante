@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/http/post_eventos_202.schema.json",
+  "title": "Respuesta 202 de POST /v1/eventos",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "aceptado",
+    "id_mensaje"
+  ],
+  "properties": {
+    "aceptado": {
+      "const": true
+    },
+    "id_mensaje": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "id_idempotencia": {
+      "type": "string"
+    },
+    "cursor_recomendado": {
+      "type": "string"
+    }
+  }
+}

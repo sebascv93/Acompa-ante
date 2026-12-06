@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/http/get_acciones.schema.json",
+  "title": "Respuesta 200 de GET /v1/acciones?desde=<cursor>",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "items",
+    "cursor",
+    "mas"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "../sobre.schema.json"
+      },
+      "description": "Sobres con tipo=acciones, en orden. Vacío si no hay nada nuevo."
+    },
+    "cursor": {
+      "type": "string",
+      "description": "Cursor opaco para el siguiente GET y para el ack."
+    },
+    "mas": {
+      "type": "boolean"
+    }
+  }
+}

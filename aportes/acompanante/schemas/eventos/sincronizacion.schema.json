@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/sincronizacion.schema.json",
+  "title": "Evento sincronizacion",
+  "description": "Pide al bot un sync_snapshot. No crea sitios ni tareas. No lleva ubicación ni listas de entidades locales.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "motivo"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "sincronizacion"
+    },
+    "motivo": {
+      "type": "string",
+      "enum": [
+        "arranque",
+        "manual",
+        "periodica",
+        "tras_error",
+        "cambio_permisos"
+      ]
+    },
+    "version_snapshot": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "permisos_ok": {
+      "type": "boolean"
+    },
+    "permisos_faltantes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

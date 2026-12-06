@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/http/post_acciones_ack.schema.json",
+  "title": "Cuerpo de POST /v1/acciones/ack",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cursor"
+  ],
+  "properties": {
+    "cursor": {
+      "type": "string"
+    },
+    "ids_acciones": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  }
+}

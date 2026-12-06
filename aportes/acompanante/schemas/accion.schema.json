@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/accion.schema.json",
+  "title": "Acción bot→app (lista blanca cerrada)",
+  "oneOf": [
+    {
+      "$ref": "acciones/avisar.schema.json"
+    },
+    {
+      "$ref": "acciones/preguntar_por_voz.schema.json"
+    },
+    {
+      "$ref": "acciones/preparar_whatsapp.schema.json"
+    },
+    {
+      "$ref": "acciones/programar_recordatorio.schema.json"
+    },
+    {
+      "$ref": "acciones/sync_snapshot.schema.json"
+    },
+    {
+      "$ref": "acciones/sugerencia.schema.json"
+    },
+    {
+      "$ref": "acciones/nada.schema.json"
+    }
+  ]
+}

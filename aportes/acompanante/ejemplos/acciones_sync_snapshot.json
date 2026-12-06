@@ -1,0 +1,151 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "acciones",
+  "id_mensaje": "e3c4d5a6-1111-4b22-8c33-abcdef000005",
+  "id_correlacion": "20202020-3030-4040-8050-606060606060",
+  "id_idempotencia": "idem_resp_20202020-3030-4040-8050-606060606060",
+  "marca_tiempo": "2026-12-03T09:00:02+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "acciones": [
+      {
+        "tipo_accion": "sync_snapshot",
+        "id_accion": "eeeeeeee-1111-4222-8333-000000000007",
+        "version": 4,
+        "reemplazar_todo": true,
+        "sitios": [
+          {
+            "id": "sit_casa_papa",
+            "nombre": "Casa de papá",
+            "alias": [
+              "casa de papá",
+              "casa de papa",
+              "casa de mi padre",
+              "lo de papá"
+            ],
+            "lat": 36.742,
+            "lon": -5.166,
+            "radio_metros": 1000,
+            "id_persona": "per_papa",
+            "activo": true,
+            "posicion_pendiente_en_app": false,
+            "tipo": "familia",
+            "listas_fijas": []
+          },
+          {
+            "id": "sit_cliente_ronda_ejemplo",
+            "nombre": "Cliente del centro (ejemplo)",
+            "alias": [
+              "el cliente",
+              "cliente del centro"
+            ],
+            "lat": 36.7375,
+            "lon": -5.161,
+            "radio_metros": 1000,
+            "id_persona": "per_cliente_ejemplo",
+            "activo": true,
+            "posicion_pendiente_en_app": false,
+            "tipo": "otro",
+            "listas_fijas": []
+          },
+          {
+            "id": "sit_super_ejemplo",
+            "nombre": "Súper (ejemplo)",
+            "alias": [
+              "el súper",
+              "el super",
+              "la compra"
+            ],
+            "tipo": "super",
+            "lat": 36.74,
+            "lon": -5.164,
+            "radio_metros": 1000,
+            "id_persona": null,
+            "activo": true,
+            "posicion_pendiente_en_app": false,
+            "listas_fijas": [
+              {
+                "id": "lis_compra_ejemplo",
+                "nombre": "La compra",
+                "clase": "compra",
+                "elementos": [
+                  {
+                    "id": "eli_leche_ejemplo",
+                    "texto": "Leche (ejemplo, no es una lista real)",
+                    "hecho": false
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "personas": [
+          {
+            "id": "per_papa",
+            "nombre": "Papá",
+            "relacion": "padre",
+            "alias": [
+              "papá",
+              "papa",
+              "mi padre",
+              "padre"
+            ],
+            "telefono_whatsapp": null,
+            "activo": true
+          },
+          {
+            "id": "per_cliente_ejemplo",
+            "nombre": "Cliente del centro (ejemplo)",
+            "relacion": "cliente",
+            "alias": [
+              "el cliente",
+              "cliente del centro"
+            ],
+            "telefono_whatsapp": null,
+            "activo": true
+          }
+        ],
+        "tareas": [
+          {
+            "id": "tar_llaves_trastero",
+            "texto": "Llevar las llaves del trastero",
+            "estado": "pendiente",
+            "prioridad": "normal",
+            "disparador": {
+              "tipo": "sitio",
+              "id_sitio": "sit_casa_papa",
+              "momento": "entrada"
+            },
+            "repeticion": null,
+            "acciones_al_disparar": [
+              "avisar"
+            ],
+            "id_persona_relacionada": "per_papa",
+            "creada_en": "2026-12-03T11:12:00+01:00"
+          }
+        ],
+        "config": {
+          "zona_horaria": "Europe/Madrid",
+          "radio_por_defecto_metros": 1000,
+          "horas_silenciosas": {
+            "inicio": "22:00",
+            "fin": "08:00",
+            "zona_horaria": "Europe/Madrid"
+          },
+          "preguntar_por_voz_en_coche": true,
+          "habitos": {
+            "ventana_dias": 28,
+            "min_visitas": 3,
+            "mismo_dia_semana": true
+          }
+        }
+      }
+    ],
+    "version_snapshot": 4
+  }
+}

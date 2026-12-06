@@ -1,0 +1,25 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "acciones",
+  "id_mensaje": "e3c4d5a6-1111-4b22-8c33-abcdef000008",
+  "id_correlacion": "10101010-2020-4030-8040-505050505050",
+  "id_idempotencia": "idem_resp_latido_sin_cambios",
+  "marca_tiempo": "2026-12-03T16:30:01+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "acciones": [
+      {
+        "tipo_accion": "nada",
+        "id_accion": "12121212-1111-4222-8333-000000000011",
+        "motivo": "sin_cambios",
+        "detalle": "Snapshot al día y sin acciones diferidas."
+      }
+    ],
+    "version_snapshot": 4
+  }
+}

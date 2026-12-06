@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Icono monocromo de Acompañante">
+  <title>Acompañante (monocromo)</title>
+  <g transform="translate(256,256) scale(0.78) translate(-256,-248)">
+    
+  <g fill="#000000">
+    <path fill-rule="evenodd" d="
+      M256 56
+      C352 56 428 136 428 220
+      C428 328 256 480 256 480
+      C256 480 84 328 84 220
+      C84 136 160 56 256 56
+      Z
+      M256 140
+      a88 88 0 1 0 0 176
+      a88 88 0 1 0 0 -176
+      Z"/>
+    <!-- Dos figuras: compañera y compañero, muy simples -->
+    <circle cx="228" cy="208" r="18"/>
+    <circle cx="284" cy="208" r="18"/>
+    <path d="M200 268c0-22 12-36 28-36h16c8 0 14 4 18 10 4-6 10-10 18-10h16c16 0 28 14 28 36
+             v8c0 10-8 18-18 18H218c-10 0-18-8-18-18z"/>
+  </g>
+
+  </g>
+</svg>

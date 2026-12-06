@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/http/post_emparejar_solicitar.schema.json",
+  "title": "Respuesta de POST /v1/emparejar/solicitar (token de bot)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "codigo",
+    "expira_en",
+    "qr_carga"
+  ],
+  "properties": {
+    "codigo": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+    },
+    "expira_en": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "ISO 8601 con zona, p.ej. 2026-12-03T16:05:00+01:00. Prohibido naive."
+    },
+    "ttl_s": {
+      "type": "integer",
+      "const": 600
+    },
+    "qr_carga": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocolo",
+        "base",
+        "codigo"
+      ],
+      "properties": {
+        "protocolo": {
+          "const": "acompanante.v1"
+        },
+        "base": {
+          "type": "string",
+          "const": "https://35-209-151-232.sslip.io/acompanante"
+        },
+        "codigo": {
+          "type": "string",
+          "pattern": "^\\d{6}$"
+        }
+      },
+      "description": "El QR apunta solo a la URL de la build, no a un host libre."
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/acciones/avisar.schema.json",
+  "title": "Acción avisar",
+  "description": "Notificación y, fuera de horas silenciosas, voz. En silencio: solo notificación (sin TTS), salvo diálogo de voz que Sebas haya pedido. El texto no debe mostrarse en la pantalla de bloqueo.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_accion",
+    "id_accion",
+    "texto"
+  ],
+  "properties": {
+    "tipo_accion": {
+      "const": "avisar"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "id_tarea": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id_sitio": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "titulo": {
+      "type": "string"
+    },
+    "texto": {
+      "type": "string"
+    },
+    "texto_voz": {
+      "type": "string"
+    },
+    "notificacion": {
+      "type": "boolean",
+      "default": true
+    },
+    "voz": {
+      "type": "boolean",
+      "default": true,
+      "description": "La app lo ignora en horas silenciosas, salvo que Sebas haya pedido respuesta de voz."
+    },
+    "prioridad": {
+      "$ref": "../defs.schema.json#/$defs/prioridad"
+    }
+  }
+}

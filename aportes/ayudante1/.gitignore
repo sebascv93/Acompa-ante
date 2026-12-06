@@ -1,0 +1,10 @@
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.pem
+certs/
+*.pem
+.env
+RAM.txt
+__pycache__/
+*.pyc

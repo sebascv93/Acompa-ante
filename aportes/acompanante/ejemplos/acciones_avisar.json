@@ -1,0 +1,31 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "acciones",
+  "id_mensaje": "e3c4d5a6-1111-4b22-8c33-abcdef000002",
+  "id_correlacion": "cc11dd22-ee33-4f44-8555-667788990001",
+  "id_idempotencia": "idem_resp_cc11dd22-ee33-4f44-8555-667788990001",
+  "marca_tiempo": "2026-12-03T16:05:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "acciones": [
+      {
+        "tipo_accion": "avisar",
+        "id_accion": "bbbbbbbb-1111-4222-8333-000000000002",
+        "id_tarea": "tar_llaves_trastero",
+        "id_sitio": "sit_casa_papa",
+        "titulo": "Recordatorio",
+        "texto": "Llevar las llaves del trastero (casa de papá).",
+        "texto_voz": "Sebas, recuerda llevar las llaves del trastero. Estás cerca de casa de papá.",
+        "notificacion": true,
+        "voz": true,
+        "prioridad": "normal"
+      }
+    ],
+    "version_snapshot": 4
+  }
+}

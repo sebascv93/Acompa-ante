@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/acciones/sync_snapshot.schema.json",
+  "title": "Acción sync_snapshot",
+  "description": "Fuente de verdad del bot: sitios, personas, tareas y config. Sustituye actualizar_cache y actualizar_geofences. Lo que se cree en la app no sube. Las tareas y sitios solo los crea Sebas en el chat del bot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_accion",
+    "id_accion",
+    "version"
+  ],
+  "properties": {
+    "tipo_accion": {
+      "const": "sync_snapshot"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Versión monótona de la copia canónica del bot. La app la cachea y la compara con version_snapshot."
+    },
+    "sitios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "nombre",
+          "tipo",
+          "radio_metros",
+          "activo"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "../defs.schema.json#/$defs/id_sitio"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "alias": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lon": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -180,
+            "maximum": 180
+          },
+          "radio_metros": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1000
+          },
+          "id_persona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "posicion_pendiente_en_app": {
+            "type": "boolean",
+            "description": "true si el bot no tiene coordenadas: la app las captura en local cuando Sebas confirme estar allí, y no las sube."
+          },
+          "tipo": {
+            "$ref": "../defs.schema.json#/$defs/tipo_sitio"
+          },
+          "listas_fijas": {
+            "type": "array",
+            "items": {
+              "$ref": "../defs.schema.json#/$defs/lista_fija"
+            },
+            "description": "Listas fijas del sitio (la compra, material de boda, etc.) con sus elementos."
+          }
+        }
+      }
+    },
+    "personas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "nombre",
+          "activo"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "../defs.schema.json#/$defs/id_persona"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "relacion": {
+            "type": "string"
+          },
+          "alias": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "telefono_whatsapp": {
+            "anyOf": [
+              {
+                "$ref": "../defs.schema.json#/$defs/telefono_e164"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activo": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "tareas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "texto",
+          "estado",
+          "disparador"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "../defs.schema.json#/$defs/id_tarea"
+          },
+          "texto": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "disparada",
+              "cumplida",
+              "cancelada",
+              "pendiente_confirmacion"
+            ]
+          },
+          "prioridad": {
+            "$ref": "../defs.schema.json#/$defs/prioridad"
+          },
+          "disparador": {
+            "type": "object"
+          },
+          "repeticion": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "acciones_al_disparar": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "avisar",
+                "preparar_whatsapp"
+              ]
+            }
+          },
+          "id_persona_relacionada": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creada_en": {
+            "$ref": "../defs.schema.json#/$defs/iso_fecha"
+          }
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "zona_horaria": {
+          "$ref": "../defs.schema.json#/$defs/zona_horaria"
+        },
+        "radio_por_defecto_metros": {
+          "type": "integer",
+          "const": 1000
+        },
+        "horas_silenciosas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inicio",
+            "fin",
+            "zona_horaria"
+          ],
+          "properties": {
+            "inicio": {
+              "type": "string",
+              "pattern": "^\\d{2}:\\d{2}$"
+            },
+            "fin": {
+              "type": "string",
+              "pattern": "^\\d{2}:\\d{2}$"
+            },
+            "zona_horaria": {
+              "$ref": "../defs.schema.json#/$defs/zona_horaria"
+            }
+          }
+        },
+        "preguntar_por_voz_en_coche": {
+          "type": "boolean",
+          "default": true,
+          "description": "Interruptor de Ajustes, activado por defecto. Si es true, en IN_VEHICLE se pregunta el destino a manos libres. Si es false, se espera a coche_fin. La app puede anularlo en local. WhatsApp nunca se abre en coche."
+        },
+        "habitos": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ventana_dias": {
+              "type": "integer",
+              "const": 28
+            },
+            "min_visitas": {
+              "type": "integer",
+              "const": 3
+            },
+            "mismo_dia_semana": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "description": "Una rutina se detecta con 3 visitas al mismo sitio el mismo día de la semana en las últimas 4 semanas."
+        }
+      }
+    },
+    "reemplazar_todo": {
+      "type": "boolean",
+      "const": true,
+      "description": "Siempre un reemplazo completo. La app actualiza también las geovallas locales a partir de sitios con coordenadas."
+    }
+  }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Acompañante, modo claro. Nombres alineados con estilo.css. -->
+<resources>
+    <color name="color_fondo">#F6F0E8</color>
+    <color name="color_superficie">#FFF9F2</color>
+    <color name="color_superficie_2">#EFE4D6</color>
+    <color name="color_texto">#2A221B</color>
+    <color name="color_texto_suave">#61564C</color>
+    <color name="color_acento">#B54A2A</color>
+    <color name="color_acento_texto">#FFF8F3</color>
+    <color name="color_ok">#3C6B45</color>
+    <color name="color_aviso">#8A5E0C</color>
+    <color name="color_error">#B42318</color>
+    <color name="color_borde">#D9CBBA</color>
+    <color name="color_tema">#B54A2A</color>
+    <color name="md_primary">#B54A2A</color>
+    <color name="md_on_primary">#FFF8F3</color>
+    <color name="md_primary_container">#F5D4C6</color>
+    <color name="md_on_primary_container">#3B140A</color>
+    <color name="md_background">#F6F0E8</color>
+    <color name="md_surface">#FFF9F2</color>
+    <color name="md_on_surface">#2A221B</color>
+    <color name="md_outline">#D9CBBA</color>
+    <color name="ic_launcher_background">#B54A2A</color>
+</resources>

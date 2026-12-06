@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es" class="mockup con-nav" data-tema="oscuro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Despertador — Acompañante</title>
+  <link rel="stylesheet" href="pantallas.css">
+</head>
+<body>
+  <div class="barra-sistema" aria-hidden="true">
+    <span>16:05</span>
+    <span class="iconos">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M1 10h2v3H1zm4-2h2v5H5zm4-3h2v8H9zm4-3h2v11h-2z"/></svg>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 8c3.3-3.3 8.7-3.3 12 0l-1.5 1.5c-2.5-2.5-6.5-2.5-9 0L2 8zm3 3c1.7-1.7 4.3-1.7 6 0l-3 3-3-3z"/></svg>
+      <svg width="22" height="12" viewBox="0 0 22 12"><rect x="0.5" y="1.5" width="18" height="9" rx="2" stroke="currentColor" fill="none"/><rect x="2" y="3" width="14" height="6" rx="1" fill="currentColor"/><rect x="19.5" y="4" width="1.5" height="4" rx="0.5" fill="currentColor"/></svg>
+    </span>
+  </div>
+  <div class="app con-nav">
+    <main class="contenido">
+      <header class="saludo"><h1>Despertador</h1></header>
+      <p class="ayuda">Avisos a una hora, además de los que saltan al llegar a un sitio.</p>
+      <article class="tarjeta">
+        <h2>Siguiente</h2>
+        <div class="hora">07:30</div>
+        <p class="meta">Mañana · lunes a viernes · Entre semana</p>
+      </article>
+      <article class="tarjeta">
+        <div class="fila-alarma">
+          <div class="datos"><div class="nombre">07:30</div><div class="dir">Entre semana · lun–vie</div></div>
+          <span class="switch on" role="switch" aria-checked="true" aria-label="Entre semana, activado"></span>
+        </div>
+        <div class="fila-alarma">
+          <div class="datos"><div class="nombre">09:00</div><div class="dir">Fin de semana · sáb y dom</div></div>
+          <span class="switch" role="switch" aria-checked="false" aria-label="Fin de semana, desactivado"></span>
+        </div>
+        <div class="fila-alarma">
+          <div class="datos"><div class="nombre">06:45</div><div class="dir">Salida al taller de Luis (ejemplo)</div></div>
+          <span class="switch on" role="switch" aria-checked="true" aria-label="Salida al taller, activado"></span>
+        </div>
+      </article>
+    </main>
+    <button class="fab" type="button" aria-label="Añadir despertador"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <nav class="nav-inferior" aria-label="Principal">
+    <a class="item" href="inicio.html"><span class="icono"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Inicio">
+  <path d="M4.5 10.8 12 4.5l7.5 6.3V20a1 1 0 0 1-1 1h-4.7v-6.2H9.2V21H5.5a1 1 0 0 1-1-1z"/>
+</svg></span>Inicio</a>
+    <a class="item" href="sitios.html"><span class="icono"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sitios">
+  <path d="M12 21s-7-5.4-7-11a7 7 0 1 1 14 0c0 5.6-7 11-7 11z"/>
+  <circle cx="12" cy="10" r="2.2"/>
+</svg></span>Sitios</a>
+    <a class="item" href="tareas.html"><span class="icono"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Tareas">
+  <path d="M9 6.5h11"/>
+  <path d="M9 12h11"/>
+  <path d="M9 17.5h11"/>
+  <path d="M3.8 6.3 5.2 7.7 7.4 5.2"/>
+  <path d="M3.8 11.8 5.2 13.2 7.4 10.7"/>
+  <rect x="3.6" y="16.2" width="3.6" height="3.6" rx="0.7"/>
+</svg></span>Tareas</a>
+    <a class="item activa" href="despertador.html"><span class="icono"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Despertador">
+  <path d="M12 3.2a8.2 8.2 0 0 0-5.2 1.5L5.2 3.1a1 1 0 0 0-1.5 1.3l1.3 1.5A8.3 8.3 0 0 0 3.7 13a8.3 8.3 0 0 0 3.6 6.8L6 21.4A1 1 0 1 0 7.6 22.6l1.5-1.6A8.2 8.2 0 0 0 12 21.4a8.2 8.2 0 0 0 2.9-.6l1.5 1.6A1 1 0 1 0 18 21.4l-1.3-1.6A8.3 8.3 0 0 0 20.3 13a8.3 8.3 0 0 0-1.3-4.1l1.3-1.5A1 1 0 1 0 18.8 3.1l-1.6 1.6A8.2 8.2 0 0 0 12 3.2zm.9 6.2a.9.9 0 0 0-1.8 0v3.4c0 .3.1.5.3.7l2.6 1.8a.9.9 0 0 0 1-1.5L12.9 12.4z"/>
+</svg></span>Despertador</a>
+    <a class="item" href="ajustes.html"><span class="icono"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Ajustes">
+  <path fill="none" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.49.49 0 0 0-.48-.41h-3.84a.49.49 0 0 0-.47.41L9.25 5.35c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.63-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.03-1.58z"/>
+  <circle cx="12" cy="12" r="3"/>
+</svg></span>Ajustes</a>
+  </nav>
+  <div class="gesto"></div>
+  </div>
+</body>
+</html>

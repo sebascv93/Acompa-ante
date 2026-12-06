@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/acciones/nada.schema.json",
+  "title": "Acción nada",
+  "description": "Evento procesado sin acción visible. Tras un evento, si en 15 s (interactivo) no llega ninguna acción, la app hace fallback local; un 'nada' cuenta como respuesta y evita el fallback.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_accion",
+    "id_accion"
+  ],
+  "properties": {
+    "tipo_accion": {
+      "const": "nada"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "motivo": {
+      "type": "string",
+      "enum": [
+        "sin_tareas_pendientes",
+        "en_coche_diferido",
+        "horas_silenciosas_sin_aviso",
+        "enfriamiento",
+        "sin_cambios",
+        "esperando_voice_answer",
+        "evento_ignorado"
+      ]
+    },
+    "detalle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

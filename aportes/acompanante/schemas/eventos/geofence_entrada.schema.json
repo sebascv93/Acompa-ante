@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/geofence_entrada.schema.json",
+  "title": "Evento geofence_entrada",
+  "description": "Entra en el radio de uno o más sitios guardados. Solo ids, sin lat/lon ni distancias. Si hay 2+ ids y alguno tiene tareas, el bot (o el fallback) pregunta por voz, salvo en_coche.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "ids_sitios",
+    "en_coche"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "geofence_entrada"
+    },
+    "ids_sitios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "../defs.schema.json#/$defs/id_sitio"
+      },
+      "uniqueItems": true
+    },
+    "en_coche": {
+      "type": "boolean"
+    },
+    "actividad": {
+      "$ref": "../defs.schema.json#/$defs/actividad"
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "id_transicion": {
+      "type": "string"
+    }
+  }
+}

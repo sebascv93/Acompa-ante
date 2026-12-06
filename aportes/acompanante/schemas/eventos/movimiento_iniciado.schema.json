@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/movimiento_iniciado.schema.json",
+  "title": "Evento movimiento_iniciado",
+  "description": "El móvil lleva ~1 minuto en movimiento. La ubicación se resuelve en el teléfono. Al canal solo salen ids de sitios si ya está dentro de alguna geovalla. Sin coordenadas ni distancias.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "actividad",
+    "duracion_movimiento_s",
+    "en_coche"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "movimiento_iniciado"
+    },
+    "actividad": {
+      "$ref": "../defs.schema.json#/$defs/actividad"
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "duracion_movimiento_s": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "en_coche": {
+      "type": "boolean"
+    },
+    "ids_sitios": {
+      "$ref": "../defs.schema.json#/$defs/ids_sitios"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "evento",
+  "id_mensaje": "cc11dd22-ee33-4f44-8555-667788990001",
+  "id_correlacion": null,
+  "id_idempotencia": "idem_voz_aaaaaaaa-1111-4222-8333-000000000001",
+  "marca_tiempo": "2026-12-03T16:05:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "tipo_evento": "voice_answer",
+    "type": "voice_answer",
+    "id_pregunta": "aaaaaaaa-1111-4222-8333-000000000001",
+    "chosen_id": "sit_casa_papa",
+    "how": "alias"
+  }
+}

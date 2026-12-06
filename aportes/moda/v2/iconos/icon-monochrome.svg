@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <g transform="translate(216 216) scale(0.68) translate(-216 -216)">
+    <g transform="translate(216 216) scale(0.84375) translate(-256 -256)" fill="#000000">
+      <path fill-rule="evenodd" d="M256 424C256 424 124 308 124 216A132 132 0 1 1 388 216C388 308 256 424 256 424Z M256 216 m-78 0 a78 78 0 1 0 156 0 a78 78 0 1 0 -156 0"/>
+      <circle cx="230" cy="200" r="16"/>
+      <circle cx="282" cy="200" r="16"/>
+      <path d="M214 230c0-8 10-14 22-14h40c12 0 22 6 22 14v22c0 12-14 22-32 22h-20c-18 0-32-10-32-22z"/>
+    </g>
+  </g>
+</svg>

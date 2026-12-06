@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/evento.schema.json",
+  "title": "Cuerpo de evento app→bot (lista blanca cerrada)",
+  "oneOf": [
+    {
+      "$ref": "eventos/movimiento_iniciado.schema.json"
+    },
+    {
+      "$ref": "eventos/movimiento_detenido.schema.json"
+    },
+    {
+      "$ref": "eventos/coche_inicio.schema.json"
+    },
+    {
+      "$ref": "eventos/coche_fin.schema.json"
+    },
+    {
+      "$ref": "eventos/geofence_entrada.schema.json"
+    },
+    {
+      "$ref": "eventos/geofence_salida.schema.json"
+    },
+    {
+      "$ref": "eventos/voice_answer.schema.json"
+    },
+    {
+      "$ref": "eventos/accion_resultado.schema.json"
+    },
+    {
+      "$ref": "eventos/sincronizacion.schema.json"
+    },
+    {
+      "$ref": "eventos/latido.schema.json"
+    },
+    {
+      "$ref": "eventos/propuesta_aceptada.schema.json"
+    }
+  ]
+}

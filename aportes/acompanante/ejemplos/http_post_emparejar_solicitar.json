@@ -1,0 +1,10 @@
+{
+  "codigo": "482193",
+  "expira_en": "2026-12-03T16:15:00+01:00",
+  "ttl_s": 600,
+  "qr_carga": {
+    "protocolo": "acompanante.v1",
+    "base": "https://35-209-151-232.sslip.io/acompanante",
+    "codigo": "482193"
+  }
+}

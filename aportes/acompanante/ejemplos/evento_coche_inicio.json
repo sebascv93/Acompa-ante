@@ -1,0 +1,21 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "evento",
+  "id_mensaje": "1a90c3d2-44b8-4e77-8f21-aa11bb22cc01",
+  "id_correlacion": null,
+  "id_idempotencia": "idem_coche_inicio_2026-12-03T15:40:00_dev_pixel_sebas_01",
+  "marca_tiempo": "2026-12-03T15:40:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "tipo_evento": "coche_inicio",
+    "actividad": "IN_VEHICLE",
+    "confianza": 0.91,
+    "fuente": "fusion",
+    "ids_sitios": []
+  }
+}

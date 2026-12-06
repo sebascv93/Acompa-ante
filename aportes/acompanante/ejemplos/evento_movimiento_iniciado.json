@@ -1,0 +1,24 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "evento",
+  "id_mensaje": "7c2a1b40-6d3e-4a11-9c0a-0b8f2e6d1a01",
+  "id_correlacion": null,
+  "id_idempotencia": "idem_mov_2026-12-03T16:04:00_dev_pixel_sebas_01",
+  "marca_tiempo": "2026-12-03T16:05:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "tipo_evento": "movimiento_iniciado",
+    "actividad": "WALKING",
+    "confianza": 0.86,
+    "duracion_movimiento_s": 63,
+    "en_coche": false,
+    "ids_sitios": [
+      "sit_casa_papa"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/coche_inicio.schema.json",
+  "title": "Evento coche_inicio",
+  "description": "Actividad IN_VEHICLE. Sin coordenadas. El bot no lanza preguntas de voz ni WhatsApp hasta coche_fin.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "actividad"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "coche_inicio"
+    },
+    "actividad": {
+      "const": "IN_VEHICLE"
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "fuente": {
+      "type": "string",
+      "enum": [
+        "activity_recognition",
+        "acelerometro",
+        "fusion"
+      ]
+    },
+    "ids_sitios": {
+      "$ref": "../defs.schema.json#/$defs/ids_sitios"
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/sobre.schema.json",
+  "title": "Sobre de mensaje Acompañante v1.1.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocolo",
+    "version",
+    "tipo",
+    "id_mensaje",
+    "id_idempotencia",
+    "marca_tiempo",
+    "zona_horaria",
+    "id_dispositivo",
+    "cuerpo"
+  ],
+  "properties": {
+    "protocolo": {
+      "const": "acompanante.v1"
+    },
+    "version": {
+      "const": "1.1.1"
+    },
+    "tipo": {
+      "type": "string",
+      "enum": [
+        "evento",
+        "acciones",
+        "ack",
+        "error"
+      ]
+    },
+    "id_mensaje": {
+      "$ref": "defs.schema.json#/$defs/uuid"
+    },
+    "id_correlacion": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "id_mensaje del evento al que responden estas acciones. null en eventos de la app."
+    },
+    "id_idempotencia": {
+      "type": "string",
+      "minLength": 8
+    },
+    "marca_tiempo": {
+      "$ref": "defs.schema.json#/$defs/iso_fecha"
+    },
+    "zona_horaria": {
+      "$ref": "defs.schema.json#/$defs/zona_horaria"
+    },
+    "id_dispositivo": {
+      "$ref": "defs.schema.json#/$defs/id_dispositivo"
+    },
+    "id_usuario": {
+      "type": "string",
+      "const": "sebas",
+      "description": "Etiqueta, no autentica."
+    },
+    "version_app": {
+      "type": "string"
+    },
+    "version_snapshot": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cuerpo": {
+      "type": "object"
+    }
+  }
+}

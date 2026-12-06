@@ -1,0 +1,21 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "evento",
+  "id_mensaje": "20202020-3030-4040-8050-606060606060",
+  "id_correlacion": null,
+  "id_idempotencia": "idem_sync_arranque_2026-12-03T09:00:00",
+  "marca_tiempo": "2026-12-03T09:00:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 3,
+  "cuerpo": {
+    "tipo_evento": "sincronizacion",
+    "motivo": "arranque",
+    "version_snapshot": 3,
+    "permisos_ok": true,
+    "permisos_faltantes": []
+  }
+}

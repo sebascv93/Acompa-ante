@@ -1,0 +1,131 @@
+/* Acompañante — estilo visual (Material 3, cálido y cercano).
+   Distinto de Sebas IA: crema, terracota y oliva; sin degradados neón.
+   Contraste WCAG 2.2 AA (texto normal ≥ 4,5:1).
+   Modo claro por defecto; oscuro en prefers-color-scheme o [data-tema=oscuro]. */
+
+@font-face {
+  font-family: Roboto;
+  src: url("src/Roboto-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+}
+
+:root, [data-tema="claro"] {
+  --color-fondo: #F6F0E8;
+  --color-superficie: #FFF9F2;
+  --color-superficie-2: #EFE4D6;
+  --color-texto: #2A221B;
+  --color-texto-suave: #61564C;
+  --color-acento: #B54A2A;
+  --color-acento-texto: #FFF8F3;
+  --color-ok: #3C6B45;
+  --color-aviso: #8A5E0C;
+  --color-error: #B42318;
+  --color-borde: #D9CBBA;
+  --color-tema: #B54A2A;
+  --color-sombra: rgba(42, 34, 27, 0.12);
+
+  /* Material 3 (equivalencias) */
+  --md-primary: var(--color-acento);
+  --md-on-primary: var(--color-acento-texto);
+  --md-primary-container: #F5D4C6;
+  --md-on-primary-container: #3B140A;
+  --md-surface: var(--color-superficie);
+  --md-on-surface: var(--color-texto);
+  --md-outline: var(--color-borde);
+
+  --fuente: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radio-s: 8px;
+  --radio-m: 16px;
+  --radio-l: 28px;
+  --radio-pill: 999px;
+  --espacio-xs: 4px;
+  --espacio-s: 8px;
+  --espacio-m: 16px;
+  --espacio-l: 24px;
+  --espacio-xl: 32px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) { --usar-oscuro: 1; }
+}
+
+[data-tema="oscuro"],
+:root.oscuro {
+  --color-fondo: #1A1511;
+  --color-superficie: #2B231C;
+  --color-superficie-2: #3A3028;
+  --color-texto: #F3EBE2;
+  --color-texto-suave: #C4B6A8;
+  --color-acento: #E39A72;
+  --color-acento-texto: #1A1511;
+  --color-ok: #8FCB9A;
+  --color-aviso: #E8B84A;
+  --color-error: #E87A72;
+  --color-borde: #4A3F36;
+  --color-tema: #1A1511;
+  --color-sombra: rgba(0, 0, 0, 0.4);
+  --md-primary-container: #5A2A1C;
+  --md-on-primary-container: #F5D4C6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    --color-fondo: #1A1511;
+    --color-superficie: #2B231C;
+    --color-superficie-2: #3A3028;
+    --color-texto: #F3EBE2;
+    --color-texto-suave: #C4B6A8;
+    --color-acento: #E39A72;
+    --color-acento-texto: #1A1511;
+    --color-ok: #8FCB9A;
+    --color-aviso: #E8B84A;
+    --color-error: #E87A72;
+    --color-borde: #4A3F36;
+    --color-tema: #1A1511;
+    --color-sombra: rgba(0, 0, 0, 0.4);
+    --md-primary-container: #5A2A1C;
+    --md-on-primary-container: #F5D4C6;
+  }
+}
+
+/*
+  Contraste AA (texto normal):
+  Claro:
+    texto sobre fondo            13,81
+    texto sobre superficie       14,95
+    texto suave sobre fondo       6,30
+    acento-texto sobre acento     5,02
+    acento sobre fondo            4,66
+    ok / aviso / error sobre fondo  5,49 / 5,03 / 5,81
+  Oscuro:
+    texto sobre fondo            15,35
+    texto sobre superficie       13,08
+    texto suave sobre fondo       9,15
+    acento-texto sobre acento     7,88
+    acento sobre fondo            7,88
+    ok / aviso / error sobre fondo  9,64 / 9,82 / 6,43
+  En botones y pastillas, usa --color-acento-texto sobre --color-acento.
+*/
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body {
+  margin: 0;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  font: 16px/1.45 var(--fuente);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--color-acento);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

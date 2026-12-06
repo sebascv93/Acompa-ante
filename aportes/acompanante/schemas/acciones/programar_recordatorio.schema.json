@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/acciones/programar_recordatorio.schema.json",
+  "title": "Acción programar_recordatorio",
+  "description": "Alarma local en 'cuando'. Sigue funcionando sin red. La app aplica horas silenciosas al disparar.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_accion",
+    "id_accion",
+    "cuando",
+    "texto"
+  ],
+  "properties": {
+    "tipo_accion": {
+      "const": "programar_recordatorio"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "id_tarea": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cuando": {
+      "$ref": "../defs.schema.json#/$defs/iso_fecha"
+    },
+    "titulo": {
+      "type": "string"
+    },
+    "texto": {
+      "type": "string"
+    },
+    "texto_voz": {
+      "type": "string"
+    },
+    "notificacion": {
+      "type": "boolean",
+      "default": true
+    },
+    "voz": {
+      "type": "boolean",
+      "default": true
+    },
+    "cancelable_por_id_tarea": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}

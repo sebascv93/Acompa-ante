@@ -1,0 +1,28 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "acciones",
+  "id_mensaje": "e3c4d5a6-1111-4b22-8c33-abcdef000004",
+  "id_correlacion": "1a90c3d2-44b8-4e77-8f21-aa11bb22cc02",
+  "id_idempotencia": "idem_wa_ejemplo_2026-12-03",
+  "marca_tiempo": "2026-12-03T16:05:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "acciones": [
+      {
+        "tipo_accion": "preparar_whatsapp",
+        "id_accion": "dddddddd-1111-4222-8333-000000000005",
+        "id_persona": "per_papa",
+        "telefono": "+34600000000",
+        "nombre_contacto": "Papá",
+        "texto": "Hola, ya casi llego.",
+        "instruccion_app": "abrir_whatsapp_sin_enviar"
+      }
+    ],
+    "version_snapshot": 4
+  }
+}

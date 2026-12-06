@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/voice_answer.schema.json",
+  "title": "Evento voice_answer",
+  "description": "La app resuelve en local la opción (alias o botón) y manda el id elegido. El transcrito no viaja y no es una orden. Si no hay id_pregunta vigente, el bot y el relé lo descartan.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "type",
+    "id_pregunta",
+    "chosen_id",
+    "how"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "voice_answer"
+    },
+    "type": {
+      "const": "voice_answer"
+    },
+    "id_pregunta": {
+      "type": "string"
+    },
+    "chosen_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "id del sitio, 'ninguno', o null si how es timeout/unrecognized/cancel."
+    },
+    "how": {
+      "$ref": "../defs.schema.json#/$defs/how_voice"
+    }
+  }
+}

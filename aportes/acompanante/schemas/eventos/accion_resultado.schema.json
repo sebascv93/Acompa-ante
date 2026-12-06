@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/accion_resultado.schema.json",
+  "title": "Evento accion_resultado",
+  "description": "Resultado de ejecutar una acción. En WhatsApp el éxito es whatsapp_abierto_pendiente_envio (Sebas pulsa Enviar) o whatsapp_aplazado_en_coche.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "id_accion",
+    "resultado"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "accion_resultado"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tipo_accion_original": {
+      "$ref": "../defs.schema.json#/$defs/tipo_accion"
+    },
+    "resultado": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "cancelada_por_usuario",
+        "whatsapp_abierto_pendiente_envio",
+        "whatsapp_aplazado_en_coche",
+        "error",
+        "no_aplicable",
+        "timeout"
+      ]
+    },
+    "detalle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "marca_tiempo_ejecucion": {
+      "$ref": "../defs.schema.json#/$defs/iso_fecha"
+    }
+  }
+}

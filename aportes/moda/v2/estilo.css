@@ -1,0 +1,152 @@
+/* Acompañante v2 — estilo visual (Material 3, vivo, estructurado y minimalista).
+   Distinto de la v1 (terracota/crema) y de Sebas IA (violeta-rosa-cian sobre negro).
+   Acento: azul eléctrico #155EEF. Apoyo: lima #C6FF3D. Degradado corto solo en azul.
+   Contraste WCAG 2.2 AA (texto normal ≥ 4,5:1), también sobre acento y degradado de botón.
+   Modo claro por defecto; oscuro en prefers-color-scheme o [data-tema=oscuro]. */
+
+@font-face {
+  font-family: Roboto;
+  src: url("src/Roboto-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+}
+
+:root, [data-tema="claro"] {
+  --color-fondo: #F4F6FB;
+  --color-superficie: #FFFFFF;
+  --color-superficie-2: #E8EDF7;
+  --color-texto: #0C1220;
+  --color-texto-suave: #3F4B63;
+  --color-acento: #155EEF;
+  --color-acento-texto: #FFFFFF;
+  --color-ok: #157A3A;
+  --color-aviso: #9A6700;
+  --color-error: #C01616;
+  --color-borde: #D5DCEC;
+  --color-tema: #155EEF;
+  --color-sombra: rgba(12, 18, 32, 0.08);
+  --color-lima: #C6FF3D;
+  --color-lima-texto: #07101F;
+
+  --degradado-acento: linear-gradient(135deg, #155EEF 0%, #1C66F3 100%);
+  --degradado-fondo: linear-gradient(180deg, #E8EFFF 0%, #F4F6FB 32%);
+  --degradado-orbita: radial-gradient(circle at 35% 30%, #7AA5FF, #155EEF 62%, #0E4AD4);
+
+  --md-primary: var(--color-acento);
+  --md-on-primary: var(--color-acento-texto);
+  --md-primary-container: #DCE6FF;
+  --md-on-primary-container: #0A2A8A;
+  --md-surface: var(--color-superficie);
+  --md-on-surface: var(--color-texto);
+  --md-outline: var(--color-borde);
+
+  --fuente: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radio-s: 8px;
+  --radio-m: 16px;
+  --radio-l: 24px;
+  --radio-pill: 999px;
+  --espacio-xs: 4px;
+  --espacio-s: 8px;
+  --espacio-m: 16px;
+  --espacio-l: 24px;
+  --espacio-xl: 32px;
+  --rejilla: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) { --usar-oscuro: 1; }
+}
+
+[data-tema="oscuro"],
+:root.oscuro {
+  --color-fondo: #0A0E1A;
+  --color-superficie: #141A2C;
+  --color-superficie-2: #1C2438;
+  --color-texto: #F4F6FB;
+  --color-texto-suave: #B4BDD0;
+  --color-acento: #5B8CFF;
+  --color-acento-texto: #07101F;
+  --color-ok: #5EE08A;
+  --color-aviso: #F5C84C;
+  --color-error: #FF7A72;
+  --color-borde: #2A3348;
+  --color-tema: #0A0E1A;
+  --color-sombra: rgba(0, 0, 0, 0.45);
+  --color-lima: #C8F542;
+  --color-lima-texto: #07101F;
+  --degradado-acento: linear-gradient(135deg, #5B8CFF 0%, #7AA5FF 100%);
+  --degradado-fondo: linear-gradient(180deg, #121A33 0%, #0A0E1A 32%);
+  --degradado-orbita: radial-gradient(circle at 35% 30%, #9BB8FF, #5B8CFF 62%, #3D6AE6);
+  --md-primary-container: #1A326F;
+  --md-on-primary-container: #DCE6FF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    --color-fondo: #0A0E1A;
+    --color-superficie: #141A2C;
+    --color-superficie-2: #1C2438;
+    --color-texto: #F4F6FB;
+    --color-texto-suave: #B4BDD0;
+    --color-acento: #5B8CFF;
+    --color-acento-texto: #07101F;
+    --color-ok: #5EE08A;
+    --color-aviso: #F5C84C;
+    --color-error: #FF7A72;
+    --color-borde: #2A3348;
+    --color-tema: #0A0E1A;
+    --color-sombra: rgba(0, 0, 0, 0.45);
+    --color-lima: #C8F542;
+    --color-lima-texto: #07101F;
+    --degradado-acento: linear-gradient(135deg, #5B8CFF 0%, #7AA5FF 100%);
+    --degradado-fondo: linear-gradient(180deg, #121A33 0%, #0A0E1A 32%);
+    --degradado-orbita: radial-gradient(circle at 35% 30%, #9BB8FF, #5B8CFF 62%, #3D6AE6);
+    --md-primary-container: #1A326F;
+    --md-on-primary-container: #DCE6FF;
+  }
+}
+
+/*
+  Contraste AA (texto normal ≥ 4,5:1):
+  Claro:
+    texto sobre fondo                 17,29
+    texto sobre superficie            18,70
+    texto suave sobre fondo            8,10
+    acento sobre fondo / superficie    5,01 / 5,41
+    acento-texto (blanco) sobre acento 5,41
+    ok / aviso / error sobre fondo     5,01 / 4,50 / 5,77
+    lima-texto sobre lima             16,11
+    degradado de botón #155EEF→#1C66F3: blanco ≥ 4,95 en todo el tramo
+  Oscuro:
+    texto sobre fondo / superficie    17,81 / 16,00
+    texto suave sobre fondo           10,21
+    acento sobre fondo                 6,09
+    acento-texto (navy) sobre acento   6,02
+    ok / aviso / error sobre fondo    11,47 / 12,15 / 7,59
+    lima sobre fondo                  15,22
+  No uses texto blanco sobre la lima ni sobre el extremo cian de un degradado largo.
+  En botones: --color-acento-texto sobre --color-acento (o --degradado-acento).
+  En pastillas lima: --color-lima-texto sobre --color-lima.
+*/
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body {
+  margin: 0;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  font: 16px/1.45 var(--fuente);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--color-acento);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

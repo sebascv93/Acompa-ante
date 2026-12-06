@@ -1,0 +1,5 @@
+Acompanante-1.1.1-debug.apk
+APK de depuración para la prueba privada en el móvil de Sebas (3 dic 2026, Europe/Madrid).
+No es una build de release ni para Play (debuggable, sin minificar).
+Canal fijo: https://35-209-151-232.sslip.io/acompanante
+Para emparejar: el bot Acompañante pide un código de 6 dígitos (o, de emergencia, en poli0: sudo -u acompanante python3 /opt/acompanante-relay/relay.py --nuevo-codigo, con el env cargado).

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/movimiento_detenido.schema.json",
+  "title": "Evento movimiento_detenido",
+  "description": "El dispositivo pasa a STILL o deja el movimiento sostenido. Sin coordenadas.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "actividad",
+    "en_coche"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "movimiento_detenido"
+    },
+    "actividad": {
+      "$ref": "../defs.schema.json#/$defs/actividad"
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "en_coche": {
+      "type": "boolean"
+    },
+    "duracion_detenido_s": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ids_sitios": {
+      "$ref": "../defs.schema.json#/$defs/ids_sitios"
+    }
+  }
+}

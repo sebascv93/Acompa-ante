@@ -1,0 +1,20 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "evento",
+  "id_mensaje": "30303030-4040-4050-8060-707070707070",
+  "id_correlacion": null,
+  "id_idempotencia": "idem_propuesta_aceptada_sit_super_ejemplo_MA",
+  "marca_tiempo": "2026-12-03T16:40:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "tipo_evento": "propuesta_aceptada",
+    "sitio_id": "sit_super_ejemplo",
+    "dia_semana": "MA",
+    "propuesta_id": "lis_compra_ejemplo"
+  }
+}

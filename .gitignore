@@ -1,0 +1,40 @@
+# Android / Gradle
+**/.gradle/
+**/build/
+**/*.apk
+**/*.aab
+**/*.ap_
+**/*.iml
+**/local.properties
+**/captures/
+**/.cxx/
+
+# Firmas y secretos (viven en Bitwarden / ficheros chmod 600 en poli0, nunca en git)
+**/*.jks
+**/*.keystore
+**/*-release-key*
+**/keystore.properties
+**/google-services.json
+**/.env
+**/.env.*
+!**/.env.example
+!**/*.env.example
+**/*.pem
+**/certs/
+
+# Python / relé en runtime
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.db
+**/*.db-shm
+**/*.db-wal
+
+# Datos de uso / mediciones locales
+datos/historial.jsonl
+aportes/ayudante1/RAM.txt
+
+# IDE / SO
+.idea/
+.DS_Store
+*.swp

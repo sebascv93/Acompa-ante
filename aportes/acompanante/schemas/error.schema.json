@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/error.schema.json",
+  "title": "Cuerpo de error (tipo=error)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "codigo",
+    "mensaje",
+    "reintentable"
+  ],
+  "properties": {
+    "codigo": {
+      "type": "string",
+      "enum": [
+        "no_autorizado",
+        "dispositivo_desconocido",
+        "dispositivo_revocado",
+        "protocolo_no_soportado",
+        "tipo_no_permitido",
+        "cuerpo_invalido",
+        "firma_invalida",
+        "timestamp_fuera_de_ventana",
+        "nonce_reutilizado",
+        "idempotencia_conflicto",
+        "demasiadas_peticiones",
+        "codigo_emparejar_invalido",
+        "error_interno"
+      ]
+    },
+    "mensaje": {
+      "type": "string"
+    },
+    "reintentable": {
+      "type": "boolean"
+    }
+  }
+}

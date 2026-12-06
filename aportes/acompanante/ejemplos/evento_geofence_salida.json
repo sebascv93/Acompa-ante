@@ -1,0 +1,23 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "evento",
+  "id_mensaje": "b91e0c55-2c77-4d08-9a3f-4e6d8c1b2a11",
+  "id_correlacion": null,
+  "id_idempotencia": "idem_geo_out_sit_casa_papa_2026-12-03T17:20:00",
+  "marca_tiempo": "2026-12-03T17:20:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "tipo_evento": "geofence_salida",
+    "ids_sitios": [
+      "sit_casa_papa"
+    ],
+    "en_coche": false,
+    "actividad": "WALKING",
+    "id_transicion": "geo_out_2026-12-03T17:20:00"
+  }
+}

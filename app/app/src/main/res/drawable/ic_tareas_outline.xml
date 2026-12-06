@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tareas (contorno). Tinta con android:tint o theme colorControlNormal. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+  <path
+      android:fillColor="@android:color/transparent"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.6"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:pathData="M9 6.5h11"/>
+  <path
+      android:fillColor="@android:color/transparent"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.6"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:pathData="M9 12h11"/>
+  <path
+      android:fillColor="@android:color/transparent"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.6"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:pathData="M9 17.5h11"/>
+  <path
+      android:fillColor="@android:color/transparent"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.6"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:pathData="M3.8 6.3 5.2 7.7 7.4 5.2"/>
+  <path
+      android:fillColor="@android:color/transparent"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.6"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:pathData="M3.8 11.8 5.2 13.2 7.4 10.7"/>
+  <path
+      android:fillColor="@android:color/transparent"
+      android:strokeColor="#FF000000"
+      android:strokeWidth="1.6"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:pathData="M4.3 16.2h2.2c.4 0 .7.3.7.7v2.2c0 .4-.3.7-.7.7H4.3c-.4 0-.7-.3-.7-.7v-2.2c0-.4.3-.7.7-.7z"/>
+</vector>

@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Acompanante" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/color_fondo</item>
+        <item name="android:statusBarColor">@color/color_fondo</item>
+        <item name="android:navigationBarColor">@color/color_superficie</item>
+    </style>
+</resources>

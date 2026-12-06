@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/respuesta.schema.json",
+  "title": "Cuerpo de sobre tipo=acciones (lo que el bot publica en POST /v1/acciones)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "acciones"
+  ],
+  "properties": {
+    "acciones": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "accion.schema.json"
+      }
+    },
+    "version_snapshot": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

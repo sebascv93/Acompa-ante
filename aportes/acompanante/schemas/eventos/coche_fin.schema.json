@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/coche_fin.schema.json",
+  "title": "Evento coche_fin",
+  "description": "Fin de IN_VEHICLE (bajada o parada). Lleva solo ids de sitios en cuyo radio está. Sin coordenadas. El bot procesa las llegadas diferidas.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "actividad"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "coche_fin"
+    },
+    "actividad": {
+      "$ref": "../defs.schema.json#/$defs/actividad"
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "fuente": {
+      "type": "string",
+      "enum": [
+        "activity_recognition",
+        "acelerometro",
+        "fusion"
+      ]
+    },
+    "duracion_viaje_s": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ids_sitios": {
+      "type": "array",
+      "items": {
+        "$ref": "../defs.schema.json#/$defs/id_sitio"
+      },
+      "uniqueItems": true,
+      "description": "Sitios cuyo radio contiene ahora el teléfono (solo ids)."
+    }
+  }
+}

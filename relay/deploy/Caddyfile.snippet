@@ -1,0 +1,8 @@
+# Añadir DENTRO del bloque de 35-209-151-232.sslip.io, ANTES del reverse_proxy de Sebas IA (8787).
+# El header HSTS debe seguir en el bloque del sitio (ya estaba; no quitarlo).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	handle_path /acompanante/* {
+		reverse_proxy 127.0.0.1:8790
+	}

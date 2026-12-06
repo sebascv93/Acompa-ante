@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="color_fondo">#0A0E1A</color>
+    <color name="color_superficie">#141A2C</color>
+    <color name="color_superficie_2">#1C2438</color>
+    <color name="color_texto">#F4F6FB</color>
+    <color name="color_texto_suave">#B4BDD0</color>
+    <color name="color_acento">#5B8CFF</color>
+    <color name="color_acento_texto">#07101F</color>
+    <color name="color_ok">#5EE08A</color>
+    <color name="color_aviso">#F5C84C</color>
+    <color name="color_error">#FF7A72</color>
+    <color name="color_borde">#2A3348</color>
+    <color name="color_tema">#0A0E1A</color>
+    <color name="color_lima">#C8F542</color>
+    <color name="color_lima_texto">#07101F</color>
+    <color name="md_primary_container">#1A326F</color>
+    <color name="md_on_primary_container">#DCE6FF</color>
+    <color name="ic_launcher_background">#155EEF</color>
+</resources>

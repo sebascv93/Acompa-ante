@@ -1,0 +1,31 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "acciones",
+  "id_mensaje": "e3c4d5a6-1111-4b22-8c33-abcdef000006",
+  "id_correlacion": "99999999-0000-4000-8000-000000000001",
+  "id_idempotencia": "idem_prog_tar_hora_ejemplo",
+  "marca_tiempo": "2026-12-03T16:05:00+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "acciones": [
+      {
+        "tipo_accion": "programar_recordatorio",
+        "id_accion": "ffffffff-1111-4222-8333-000000000009",
+        "id_tarea": "tar_llamar_ejemplo",
+        "cuando": "2026-12-04T10:00:00+01:00",
+        "titulo": "Recordatorio",
+        "texto": "Llamar al seguro (ejemplo).",
+        "texto_voz": "Sebas, recuerda llamar al seguro.",
+        "notificacion": true,
+        "voz": true,
+        "cancelable_por_id_tarea": true
+      }
+    ],
+    "version_snapshot": 4
+  }
+}

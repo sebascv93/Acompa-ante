@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/http/post_emparejar.schema.json",
+  "title": "POST /v1/emparejar: petición de la app y respuesta con el token (una sola vez)",
+  "oneOf": [
+    {
+      "title": "Petición",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "codigo"
+      ],
+      "properties": {
+        "codigo": {
+          "type": "string",
+          "pattern": "^\\d{6}$"
+        },
+        "alias_dispositivo": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "title": "Respuesta 200",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id_dispositivo",
+        "token_dispositivo",
+        "base"
+      ],
+      "properties": {
+        "id_dispositivo": {
+          "type": "string",
+          "pattern": "^dev_[A-Za-z0-9._-]+$"
+        },
+        "token_dispositivo": {
+          "type": "string",
+          "minLength": 32,
+          "description": "Se muestra una sola vez. El relé guarda solo el hash. No registrar ni copiar a ejemplos reales."
+        },
+        "base": {
+          "type": "string",
+          "const": "https://35-209-151-232.sslip.io/acompanante"
+        }
+      }
+    }
+  ]
+}

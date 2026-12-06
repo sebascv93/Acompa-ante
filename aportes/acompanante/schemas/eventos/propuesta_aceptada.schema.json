@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/propuesta_aceptada.schema.json",
+  "title": "Evento propuesta_aceptada",
+  "description": "La app lo envía cuando Sebas acepta una tarea fija propuesta por sus rutinas locales. Sin texto libre. El bot solo crea la tarea recurrente si el evento pasa HMAC, el sitio_id existe y dia_semana es válido.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "sitio_id",
+    "dia_semana"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "propuesta_aceptada"
+    },
+    "sitio_id": {
+      "$ref": "../defs.schema.json#/$defs/id_sitio"
+    },
+    "dia_semana": {
+      "$ref": "../defs.schema.json#/$defs/dia_semana"
+    },
+    "propuesta_id": {
+      "$ref": "../defs.schema.json#/$defs/id_propuesta"
+    }
+  }
+}

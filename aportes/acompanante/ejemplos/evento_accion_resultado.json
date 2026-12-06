@@ -1,0 +1,22 @@
+{
+  "protocolo": "acompanante.v1",
+  "version": "1.1.1",
+  "tipo": "evento",
+  "id_mensaje": "aaaa1111-bbbb-4ccc-8ddd-eeee00000006",
+  "id_correlacion": null,
+  "id_idempotencia": "idem_res_dddddddd-1111-4222-8333-000000000005",
+  "marca_tiempo": "2026-12-03T16:06:12+01:00",
+  "zona_horaria": "Europe/Madrid",
+  "id_dispositivo": "dev_pixel_sebas_01",
+  "id_usuario": "sebas",
+  "version_app": "0.1.0",
+  "version_snapshot": 4,
+  "cuerpo": {
+    "tipo_evento": "accion_resultado",
+    "id_accion": "dddddddd-1111-4222-8333-000000000005",
+    "tipo_accion_original": "preparar_whatsapp",
+    "resultado": "whatsapp_abierto_pendiente_envio",
+    "detalle": "Se abrió WhatsApp con el texto; el envío lo confirma Sebas.",
+    "marca_tiempo_ejecucion": "2026-12-03T16:06:12+01:00"
+  }
+}

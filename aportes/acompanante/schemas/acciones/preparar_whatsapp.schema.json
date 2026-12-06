@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/acciones/preparar_whatsapp.schema.json",
+  "title": "Acción preparar_whatsapp",
+  "description": "telefono es obligatorio (E.164; +34 por defecto al normalizar un móvil español). La app abre WhatsApp, si no Business, si no el menú compartir, con el texto escrito. Nunca envía sola. Si va en coche, aplaza la apertura hasta coche_fin o STILL y que Sebas pulse. El texto no va en la notificación ni en la pantalla de bloqueo.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_accion",
+    "id_accion",
+    "telefono",
+    "texto"
+  ],
+  "properties": {
+    "tipo_accion": {
+      "const": "preparar_whatsapp"
+    },
+    "id_accion": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "id_persona": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "telefono": {
+      "$ref": "../defs.schema.json#/$defs/telefono_e164"
+    },
+    "nombre_contacto": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "texto": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instruccion_app": {
+      "const": "abrir_whatsapp_sin_enviar"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acompanante.local/schemas/eventos/geofence_salida.schema.json",
+  "title": "Evento geofence_salida",
+  "description": "Sale del radio de uno o más sitios. Solo ids, sin coordenadas.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tipo_evento",
+    "ids_sitios",
+    "en_coche"
+  ],
+  "properties": {
+    "tipo_evento": {
+      "const": "geofence_salida"
+    },
+    "ids_sitios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "../defs.schema.json#/$defs/id_sitio"
+      },
+      "uniqueItems": true
+    },
+    "en_coche": {
+      "type": "boolean"
+    },
+    "actividad": {
+      "$ref": "../defs.schema.json#/$defs/actividad"
+    },
+    "id_transicion": {
+      "type": "string"
+    }
+  }
+}

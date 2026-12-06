@@ -1,0 +1,24 @@
+<!-- Fusionar en app/src/main/AndroidManifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />      <!-- API 34+ -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />    <!-- API 34+ -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /> <!-- solo si se usa el fallback sin ubicación -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />               <!-- API 33+, para ver la notificación del servicio -->
+    <!-- Ubicación: ya la declara el módulo de geofences de Byte (FINE + BACKGROUND). -->
+
+    <!-- Necesario en Android 11+ para que isRecognitionAvailable()/TTS vean los motores -->
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
+    <application>
+        <service
+            android:name="com.acompanante.voz.VoiceForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="location|microphone" />
+    </application>
+</manifest>
