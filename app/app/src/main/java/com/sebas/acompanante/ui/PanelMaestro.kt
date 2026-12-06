@@ -88,7 +88,7 @@ fun PanelMaestroResumen(usuarios: List<ResumenUsuario>, disponible: Boolean, car
 
 @Composable
 private fun TarjetaResumen(u: ResumenUsuario, onUsuario: (String) -> Unit, mapa: MapaRastro) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), onClick = { onUsuario(u.id) }) {
+    Card(onClick = { onUsuario(u.id) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

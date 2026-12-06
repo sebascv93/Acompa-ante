@@ -34,7 +34,7 @@ class MaestroTest {
            "grupos":[{"id":"g1","nombre":"Familia","tipo":"familia","mi_rol":"admin","comparto_ubicacion":true,"miembros":[{"id":"u1","usuario":"ana","nombre":"Ana","rol":"admin"}]}],
            "alarmas":[{"hora":7,"minuto":0,"etiqueta":"Trabajo","dias":[1,2,3,4,5],"activa":true}],
            "alertas":[{"tipo":"geovalla","fecha":"2026-12-06T08:00:00Z"},{"tipo":"bateria","fecha":"2026-12-06T07:00:00Z"}],
-           "ubicaciones":[{"lat":40.42,"lon":-3.70,"fecha":"2026-12-06T09:00:00Z"},{"lat":40.43,"lon":-3.71,"fecha":"2026-12-06T08:00:00Z"}]}""")!!)
+           "ubicaciones":[{"lat":40.42,"lon":-3.70,"fecha":"2026-12-06T09:00:00Z"},{"lat":40.43,"lon":-3.71,"fecha":"2026-12-06T08:00:00Z"}]}"""))!!
         assertEquals("Ana", f.nombre)
         assertEquals(1, f.tareas.size); assertEquals("Comprar pan", f.tareas[0].texto)
         assertEquals(listOf("Casa","Colegio"), f.sitios.map { it.nombre }); assertEquals(300, f.sitios[0].radioM)
