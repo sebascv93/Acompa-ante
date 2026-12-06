@@ -1,0 +1,13 @@
+{
+  "_nota": "Capa 1 en SQL: mensaje claramente ajeno. No despierta al bot. La app muestra 'respuesta' al momento.",
+  "peticion": {
+    "p_texto": "Cuéntame un chiste",
+    "p_id_cliente": "app-0003"
+  },
+  "respuesta": {
+    "id": "00000004-1111-4111-8111-000000000004",
+    "estado": "rechazado",
+    "duplicado": false,
+    "respuesta": "Lo siento, solo puedo ayudarte con lo que hace Acompañante: tareas, sitios, grupos, recordatorios, el despertador y cómo usar la aplicación. ¿Te ayudo con algo de eso?"
+  }
+}

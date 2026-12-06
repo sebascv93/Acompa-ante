@@ -1,0 +1,42 @@
+{
+  "_nota": "Mensajes de error (texto de la excepción de PostgreSQL; PostgREST lo devuelve en 'message').",
+  "enviar_mensaje": [
+    "sin sesión",
+    "sin perfil",
+    "texto no válido",
+    "id_cliente no válido",
+    "demasiados mensajes"
+  ],
+  "resolver_propuesta": [
+    "sin sesión",
+    "parámetros no válidos",
+    "propuesta no encontrada"
+  ],
+  "borrar_chat": [
+    "sin sesión"
+  ],
+  "bot_responder": [
+    "mensaje no encontrado",
+    "mensaje ya atendido",
+    "texto no válido",
+    "propuestas no válidas",
+    "demasiadas propuestas",
+    "propuesta no válida",
+    "propuesta con campos no permitidos",
+    "id de propuesta no válido",
+    "id de propuesta repetido",
+    "texto de propuesta no válido",
+    "sitio no válido",
+    "sitio_nombre no válido",
+    "confirmada no válida",
+    "estado de propuesta no válido"
+  ],
+  "bot_responder_b64": [
+    "carga no válida",
+    "(y los de bot_responder)"
+  ],
+  "bot_rechazar": [
+    "mensaje no encontrado",
+    "mensaje ya atendido"
+  ]
+}
