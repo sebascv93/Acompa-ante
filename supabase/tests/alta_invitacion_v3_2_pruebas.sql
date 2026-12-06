@@ -45,7 +45,7 @@ select set_config('p.gid', current_setting('p.g')::jsonb->>'id', true);
 -- 1. código global: perfil, sin grupo
 insert into auth.users(id, email, raw_user_meta_data) values (
   '3b3b3b3b-0000-4000-8000-00000000003b', 'global@acompanante.invalid',
-  jsonb_build_object('app', 'acompanante', 'codigo_familia', 'familiasecreta', 'usuario', 's_global', 'nombre', 'Global'));
+  jsonb_build_object('app', 'acompanante', 'codigo_familia', 'familiasecreta', 'acepta_terminos', '1', 'usuario', 's_global', 'nombre', 'Global'));
 select pg_temp.ok(exists (select 1 from acompanante.perfiles where id = '3b3b3b3b-0000-4000-8000-00000000003b' and usuario = 's_global' and nombre = 'Global')
   and not exists (select 1 from acompanante.miembros where usuario_id = '3b3b3b3b-0000-4000-8000-00000000003b'),
   '1 código global válido: perfil sí, grupo no');
@@ -53,7 +53,7 @@ select pg_temp.ok(exists (select 1 from acompanante.perfiles where id = '3b3b3b3
 -- 2. clave de grupo vigente: gasta un uso y entra como miembro
 insert into auth.users(id, email, raw_user_meta_data) values (
   '3c3c3c3c-0000-4000-8000-00000000003c', 'miembro@acompanante.invalid',
-  jsonb_build_object('app', 'acompanante', 'codigo_familia', lower(current_setting('p.k')), 'usuario', 's_miembro', 'nombre', 'Miembro'));
+  jsonb_build_object('app', 'acompanante', 'codigo_familia', lower(current_setting('p.k')), 'acepta_terminos', '1', 'usuario', 's_miembro', 'nombre', 'Miembro'));
 select pg_temp.ok((select rol = 'miembro' from acompanante.miembros
     where grupo_id = current_setting('p.gid')::uuid and usuario_id = '3c3c3c3c-0000-4000-8000-00000000003c')
   and (select clave_usos_restantes = 1 from acompanante.grupos where id = current_setting('p.gid')::uuid)
@@ -74,7 +74,7 @@ select pg_temp.ok((select count(*) = 1 from acompanante.miembros
 update acompanante.grupos set clave_caduca = now() - interval '1 minute' where id = current_setting('p.gid')::uuid;
 select pg_temp.debe_fallar($q$insert into auth.users(id, email, raw_user_meta_data) values (
   '3d3d3d3d-0000-4000-8000-00000000003d', 'caduca@acompanante.invalid',
-  jsonb_build_object('app', 'acompanante', 'codigo_familia', current_setting('p.k'), 'usuario', 's_caduca', 'nombre', 'Caduca'))$q$,
+  jsonb_build_object('app', 'acompanante', 'codigo_familia', current_setting('p.k'), 'acepta_terminos', '1', 'usuario', 's_caduca', 'nombre', 'Caduca'))$q$,
   'codigo de familia no valido', '5 clave caducada: error genérico');
 select pg_temp.ok(not exists (select 1 from auth.users where id = '3d3d3d3d-0000-4000-8000-00000000003d')
   and not exists (select 1 from acompanante.perfiles where id = '3d3d3d3d-0000-4000-8000-00000000003d')
@@ -86,7 +86,7 @@ update acompanante.grupos set clave_caduca = now() + interval '48 hours' where i
 update acompanante.grupos set clave_usos_restantes = 0 where id = current_setting('p.gid')::uuid;
 select pg_temp.debe_fallar($q$insert into auth.users(id, email, raw_user_meta_data) values (
   '3e3e3e3e-0000-4000-8000-00000000003e', 'usos@acompanante.invalid',
-  jsonb_build_object('app', 'acompanante', 'codigo_familia', current_setting('p.k'), 'usuario', 's_usos', 'nombre', 'Usos'))$q$,
+  jsonb_build_object('app', 'acompanante', 'codigo_familia', current_setting('p.k'), 'acepta_terminos', '1', 'usuario', 's_usos', 'nombre', 'Usos'))$q$,
   'codigo de familia no valido', '7 clave sin usos: el mismo error');
 select pg_temp.ok(not exists (select 1 from acompanante.perfiles where usuario = 's_usos'), '8 sin usos no crea perfil');
 update acompanante.grupos set clave_usos_restantes = 1 where id = current_setting('p.gid')::uuid;
@@ -99,7 +99,7 @@ select acompanante.borrar_grupo((current_setting('p.g2')::jsonb->>'id')::uuid);
 reset role;
 select pg_temp.debe_fallar($q$insert into auth.users(id, email, raw_user_meta_data) values (
   '3f3f3f3f-0000-4000-8000-00000000003f', 'borrado@acompanante.invalid',
-  jsonb_build_object('app', 'acompanante', 'codigo_familia', current_setting('p.k2'), 'usuario', 's_borrado', 'nombre', 'Borrado'))$q$,
+  jsonb_build_object('app', 'acompanante', 'codigo_familia', current_setting('p.k2'), 'acepta_terminos', '1', 'usuario', 's_borrado', 'nombre', 'Borrado'))$q$,
   'codigo de familia no valido', '9 grupo borrado: el mismo error');
 select pg_temp.ok(not exists (select 1 from auth.users where id = '3f3f3f3f-0000-4000-8000-00000000003f'),
   '10 el grupo borrado no deja usuario');
@@ -107,7 +107,7 @@ select pg_temp.ok(not exists (select 1 from auth.users where id = '3f3f3f3f-0000
 -- 11. inexistente
 select pg_temp.debe_fallar($q$insert into auth.users(id, email, raw_user_meta_data) values (
   '41414141-0000-4000-8000-000000000041', 'nada@acompanante.invalid',
-  jsonb_build_object('app', 'acompanante', 'codigo_familia', 'ZZZZ-ZZZZ', 'usuario', 's_nada', 'nombre', 'Nada'))$q$,
+  jsonb_build_object('app', 'acompanante', 'codigo_familia', 'ZZZZ-ZZZZ', 'acepta_terminos', '1', 'usuario', 's_nada', 'nombre', 'Nada'))$q$,
   'codigo de familia no valido', '11 clave inexistente: el mismo error');
 select pg_temp.ok(not exists (select 1 from acompanante.perfiles where usuario = 's_nada'), '12 la inexistente no crea perfil');
 
@@ -116,7 +116,7 @@ insert into acompanante.intentos_alta(sujeto, ts)
 select encode(extensions.digest('limite@acompanante.invalid', 'sha256'), 'hex'), now() from generate_series(1, 10);
 select pg_temp.debe_fallar($q$insert into auth.users(id, email, raw_user_meta_data) values (
   '42424242-0000-4000-8000-000000000042', 'limite@acompanante.invalid',
-  jsonb_build_object('app', 'acompanante', 'codigo_familia', 'FamiliaSecreta', 'usuario', 's_limite', 'nombre', 'Limite'))$q$,
+  jsonb_build_object('app', 'acompanante', 'codigo_familia', 'FamiliaSecreta', 'acepta_terminos', '1', 'usuario', 's_limite', 'nombre', 'Limite'))$q$,
   'demasiados intentos', '13 a la undécima, demasiados intentos');
 select pg_temp.ok(not exists (select 1 from auth.users where email = 'limite@acompanante.invalid'),
   '14 el freno no crea el usuario');

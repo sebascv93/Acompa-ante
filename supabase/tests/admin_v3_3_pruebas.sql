@@ -74,11 +74,11 @@ reset role;
 select pg_temp.debe_fallar(
   $s$insert into auth.users(id, email, raw_user_meta_data) values
     ('8e8e8e8e-0000-4000-8000-0000000000e1', 'vieja@acompanante.invalid',
-     jsonb_build_object('app','acompanante','codigo_familia','VIEJA-CLAVE','usuario','alta_vieja','nombre','Vieja'))$s$,
+     jsonb_build_object('app','acompanante','codigo_familia','VIEJA-CLAVE','acepta_terminos','1','usuario','alta_vieja','nombre','Vieja'))$s$,
   'codigo de familia no valido', '3.2 el código viejo no vale');
 insert into auth.users(id, email, raw_user_meta_data) values
   ('8e8e8e8e-0000-4000-8000-00000000008e', 'nueva@acompanante.invalid',
-   jsonb_build_object('app','acompanante','codigo_familia', lower(current_setting('p.codigo')), 'usuario','alta_nueva','nombre','Nueva'));
+   jsonb_build_object('app','acompanante','codigo_familia', lower(current_setting('p.codigo')), 'acepta_terminos','1','usuario','alta_nueva','nombre','Nueva'));
 select pg_temp.ok(
   exists (select 1 from acompanante.perfiles where usuario = 'alta_nueva')
   and not exists (select 1 from acompanante.miembros m join acompanante.perfiles p on p.id = m.usuario_id where p.usuario = 'alta_nueva'),

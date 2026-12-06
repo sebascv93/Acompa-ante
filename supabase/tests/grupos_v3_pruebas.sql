@@ -268,18 +268,39 @@ select set_config('p.u_a2', acompanante.actualizar_ubicacion(40.41680, -3.70380)
 select pg_temp.ok(jsonb_array_length(current_setting('p.u_a2')::jsonb->'avisos') = 0, '7.9 freno simétrico: tampoco avisa cuando se mueve la otra persona');
 reset role;
 
--- invisible hasta…
-select pg_temp.como('1b1b1b1b-0000-4000-8000-00000000001b');
-select acompanante.fijar_visibilidad(current_setting('p.G1')::uuid, now() + interval '1 hour', null);
-select pg_temp.ok((select (e->>'invisible_hasta') is not null and (e->>'solo_con_tareas')::boolean from jsonb_array_elements(acompanante.mis_grupos()) e
-  where e->>'id' = current_setting('p.G1')), '7.10 mis_grupos muestra invisible_hasta y solo_con_tareas');
-select pg_temp.ok((acompanante.actualizar_ubicacion(40.41700, -3.70400)->>'motivo') is not null, '7.11 invisible: no se guarda su posición');
-reset role;
-select pg_temp.ok(not exists (select 1 from acompanante.ubicaciones_aprox where usuario_id = '1b1b1b1b-0000-4000-8000-00000000001b'), '7.12 fijar_visibilidad borra la posición guardada');
-select pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
-select acompanante.crear_tarea('Pedirle a Beto la llave inglesa', null, '1b1b1b1b-0000-4000-8000-00000000001b', current_setting('p.G1')::uuid, false);
-select pg_temp.ok(jsonb_array_length(acompanante.actualizar_ubicacion(40.41680, -3.70380)->'avisos') = 0, '7.13 nadie recibe avisos de un miembro invisible');
-reset role;
+-- invisible hasta… Con v3.4 el modo ya no existe (check miembros_sin_invisible):
+-- se rechaza y el resto de la visibilidad (solo_con_tareas, compartir) sigue.
+do $$
+declare g uuid := current_setting('p.G1')::uuid;
+begin
+  if exists (select 1 from pg_constraint where conname = 'miembros_sin_invisible') then
+    perform pg_temp.como('1b1b1b1b-0000-4000-8000-00000000001b');
+    perform pg_temp.debe_fallar(
+      format('select acompanante.fijar_visibilidad(%L::uuid, now() + interval ''1 hour'', null)', g),
+      'el modo invisible ya no existe', '7.10 v3.4 rechaza invisible');
+    perform pg_temp.ok((select (e->>'invisible_hasta') is null and (e->>'solo_con_tareas')::boolean
+      from jsonb_array_elements(acompanante.mis_grupos()) e where e->>'id' = g::text),
+      '7.11 sigue visible y solo_con_tareas no cambia');
+    perform set_config('role', 'postgres', true);
+    perform pg_temp.ok(not exists (select 1 from acompanante.miembros where usuario_id = '1b1b1b1b-0000-4000-8000-00000000001b' and grupo_id = g and invisible_hasta is not null),
+      '7.12 no queda invisible_hasta');
+    perform pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
+    perform acompanante.crear_tarea('Pedirle a Beto la llave inglesa', null, '1b1b1b1b-0000-4000-8000-00000000001b', g, false);
+    perform pg_temp.ok(true, '7.13 la tarea se crea igual; el maestro no depende de invisible');
+  else
+    perform pg_temp.como('1b1b1b1b-0000-4000-8000-00000000001b');
+    perform acompanante.fijar_visibilidad(g, now() + interval '1 hour', null);
+    perform pg_temp.ok((select (e->>'invisible_hasta') is not null and (e->>'solo_con_tareas')::boolean
+      from jsonb_array_elements(acompanante.mis_grupos()) e where e->>'id' = g::text),
+      '7.10 mis_grupos muestra invisible_hasta y solo_con_tareas');
+    perform pg_temp.ok((acompanante.actualizar_ubicacion(40.41700, -3.70400)->>'motivo') is not null, '7.11 invisible: no se guarda su posición');
+    perform set_config('role', 'postgres', true);
+    perform pg_temp.ok(not exists (select 1 from acompanante.ubicaciones_aprox where usuario_id = '1b1b1b1b-0000-4000-8000-00000000001b'), '7.12 fijar_visibilidad borra la posición guardada');
+    perform pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
+    perform acompanante.crear_tarea('Pedirle a Beto la llave inglesa', null, '1b1b1b1b-0000-4000-8000-00000000001b', g, false);
+    perform pg_temp.ok(jsonb_array_length(acompanante.actualizar_ubicacion(40.41680, -3.70380)->'avisos') = 0, '7.13 nadie recibe avisos de un miembro invisible');
+  end if;
+end $$;
 select pg_temp.como('1b1b1b1b-0000-4000-8000-00000000001b');
 select acompanante.fijar_visibilidad(current_setting('p.G1')::uuid, null, null);
 select set_config('p.u_b3', acompanante.actualizar_ubicacion(40.41700, -3.70400)::text, true);
@@ -294,7 +315,7 @@ select pg_temp.ok((acompanante.actualizar_ubicacion(41.3851, 2.1734)->>'motivo')
 select acompanante.fijar_visibilidad(current_setting('p.G2')::uuid, null, false);
 select pg_temp.ok(not (acompanante.actualizar_ubicacion(41.3851, 2.1734) ? 'motivo'), '7.16 con solo_con_tareas=false sí se guarda (sin avisos)');
 select pg_temp.debe_fallar($q$select acompanante.fijar_visibilidad(current_setting('p.G1')::uuid, null, true)$q$, 'no eres miembro', '7.17 fijar_visibilidad en grupo ajeno');
-select pg_temp.debe_fallar($q$select acompanante.fijar_visibilidad(current_setting('p.G2')::uuid, now() + interval '2 years', null)$q$, 'fecha no válida', '7.18 fecha más allá de un año');
+select pg_temp.debe_fallar($q$select acompanante.fijar_visibilidad(current_setting('p.G2')::uuid, now() + interval '2 years', null)$q$, 'fecha no válida|modo invisible', '7.18 fecha más allá de un año, o el modo invisible ya no existe');
 reset role;
 
 -- ---------- 8. transferir_admin y salir_grupo ----------

@@ -1,6 +1,6 @@
 # Grupos v3: tareas compartidas, gestión del grupo, visibilidad y cercanía
 
-Versión 1.7.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
+Versión 1.8.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
 Implementación: `supabase/acompanante_v3_grupos.sql`, después `supabase/acompanante_v3_1_sitio_tarea.sql`, `supabase/acompanante_v3_2_alta_invitacion.sql` y `supabase/acompanante_v3_3_admin.sql` (requieren `acompanante_v2.sql` ya aplicado; idempotentes; solo esquema `acompanante`; no programan nada ni habilitan extensiones). v3.1, v3.2 y v3.3 no modifican el fichero de v3_grupos.
 Orden y marcha atrás: `supabase/LEEME-ORDEN.md` y `supabase/acompanante_v3_grupos_rollback.sql` (devuelve el esquema al estado de v2).
 Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (131 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos). El cambio de sitio y el origen: `supabase/tests/sitio_tarea_v3_1_pruebas.sql` y `supabase/tests/sitio_tarea_v3_1_estructura.sql`. Orden local: v2 → v3_grupos → v3_1 dos veces; rollback de v3_1 (vuelve la `crear_tarea` de 5 parámetros) y otra vez v3_1.
@@ -161,6 +161,18 @@ La semilla mete en `superadmins` al perfil cuyo `usuario` es `sebascv93`. No hay
 
 Quien no es superadmin recibe `solo el administrador general` en cualquier `admin_*`. Freno: 30 llamadas por minuto y, además, 5 rotaciones del código por hora (`demasiados intentos`). `auditoria_admin` no guarda el código ni la contraseña.
 
+## 5c. Panel maestro y consentimiento (v3.4)
+
+El administrador ve tareas, sitios (nombre y ficha, no la coordenada cifrada), grupos, alarmas, alertas y ubicación de quien tiene perfil en Acompañante, aunque no comparta ubicación con el grupo. La otra app no sale.
+
+En el alta, además de `app` y `codigo_familia`, la app manda `acepta_terminos` igual a la versión vigente (`config`, clave `terminos_version_vigente`, ahora `1`). Si falta o es vieja: `hay que aceptar los terminos`. Quien ya existía llama a `aceptar_terminos(p_version)`. `mi_consentimiento()` devuelve `{version, fecha, vigente}`.
+
+Sube el propio usuario, y solo con el consentimiento vigente: `reportar_ubicacion(lat, lon, precision)`, `sync_alarmas(jsonb)` (array de hasta 100, con `hora` `HH:MM`) y `registrar_alerta(tipo, datos)` (`sos`, `caida`, `geovalla`, `bateria`, `panico` o `alerta.` + minúsculas; datos de hasta 4 KB). Freno: 60 subidas cada 10 minutos.
+
+`maestro_resumen()` y `maestro_usuario(uuid)` son solo del administrador general. Cada llamada queda en `auditoria_admin`, sin coordenadas. `mi_supervision()` le dice a la persona las categorías, la versión que aceptó y cuándo miraron su ficha por última vez. Eso va en un aviso visible, no oculto.
+
+`fijar_visibilidad` ya no acepta una fecha futura (`el modo invisible ya no existe`). Quien lo tenía puesto pasa a visible. El rollback no puede deshacer eso.
+
 ## 6. Lo que tiene que hacer la app (resumen para Lumi)
 - Crear tareas **solo** con `crear_tarea`, también al aceptar una propuesta del chat (`p_origen => 'chat'`). Sin ese argumento el origen es `'app'`. No hay `INSERT` directo.
 - Listar con `mis_tareas()` (o `tareas_visibles`). En una compartida, `sitio_id` y `sitio_nombre` son null, y `completada_por_nombre` dice quién la cerró para todos.
@@ -169,7 +181,7 @@ Quien no es superadmin recibe `solo el administrador general` en cualquier `admi
 - No intentar cambiar `duenyo`. No reabrir una cancelada si no eres el dueño.
 - Grupo: `salir_grupo`, `transferir_admin`, `borrar_grupo`, `quitar_miembro`. Si el error nombra `transferir_admin` o `borrar_grupo`, ofrecer esa acción. El último miembro no sale: borra el grupo.
 - `anadir_miembro` solo invita, y la invitación caduca a los 7 días (`invitación caducada` si se acepta tarde; `mis_invitaciones` no la enseña). Mostrar `mis_invitaciones()`, y `aceptar_invitacion` / `rechazar_invitacion`.
-- **Alta:** se sigue mandando `raw_user_meta_data.app = 'acompanante'` y `codigo_familia`. Ese campo vale el código de familia **o** una clave de grupo vigente (`rotar_clave`, tipo `DRQ2-ZF5E`). No hay un campo nuevo. Si es clave de grupo, la persona entra como `miembro` y se gasta un uso. Si el código no vale (no existe, caducó, sin usos o el grupo se borró) el error es siempre `codigo de familia no valido`. Las altas de otras apps (sin `app=acompanante`) no cambian. Quien ya entró así puede llamar a `unirse_grupo` con la misma clave: no se duplica ni gasta otro uso, y `mis_grupos` ya lo muestra.
+- **Alta:** se sigue mandando `raw_user_meta_data.app = 'acompanante'` y `codigo_familia`. Ese campo vale el código de familia **o** una clave de grupo vigente (`rotar_clave`, tipo `DRQ2-ZF5E`). Desde v3.4 también `acepta_terminos` con la versión vigente (`1` hasta que se cambie en config). Si es clave de grupo, la persona entra como `miembro` y se gasta un uso. Si el código no vale (no existe, caducó, sin usos o el grupo se borró) el error es siempre `codigo de familia no valido`. Sin términos, o con una versión que no es la vigente: `hay que aceptar los terminos`. Las altas de otras apps (sin `app=acompanante`) no cambian. Quien ya entró así puede llamar a `unirse_grupo` con la misma clave: no se duplica ni gasta otro uso, y `mis_grupos` ya lo muestra.
 - **Clave: la app usa `rotar_clave` por defecto**, no `regenerar_clave`. `rotar_clave` da una clave de 24–72 h y N usos, que hay que enseñar en ese momento porque no se vuelve a leer. `regenerar_clave` solo si se quiere a propósito una clave fija, sin caducidad. `crear_grupo` sigue entregando la primera clave (fija) al crear el grupo. `mis_grupos` dice al admin cuándo caduca y cuántos usos quedan (`null` = clave fija). `unirse_grupo` no cambia de firma.
 - Privacidad: `fijar_visibilidad`. Errores: texto de la excepción en `message` de PostgREST.
 - Al entrar, `mis_funciones()` dice qué enseñar. Si una RPC responde `cuenta desactivada`, no reintentar: la cuenta está apagada.
@@ -203,5 +215,6 @@ PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.
 - La app marca hecha con `completar_tarea(p_tarea uuid)` y reabre una hecha con `reabrir_tarea(p_tarea uuid)`. No usa un PATCH de `estado`.
 - `crear_tarea` en v3.1 tiene un sexto argumento `p_origen` (`app` o `chat`, por defecto `app`). Solo hay una firma. El rollback devuelve la de 5 parámetros.
 - El alta (`app=acompanante`) acepta en `codigo_familia` el código global o una clave de grupo vigente. No hay campo nuevo. El resto de apps no pasa por esta lógica.
-- v3.3 añade el administrador general, `perfiles.activo` y `mis_funciones()`. Una cuenta con `activo = false` no puede llamar RPC de usuario ni leer las tablas por RLS. El alta no cambia.
+- v3.3 añade el administrador general, `perfiles.activo` y `mis_funciones()`. Una cuenta con `activo = false` no puede llamar RPC de usuario ni leer las tablas por RLS.
+- v3.4: el alta de Acompañante manda además `acepta_terminos` con la versión vigente (`1` al empezar). El modo invisible (`invisible_hasta`) ya no se puede activar. `solo_con_tareas` y `comparte_ubicacion` siguen. El panel maestro es solo del superadmin y la app lo enseña con `mi_supervision()`.
 - `authenticated` no puede cambiar `duenyo` ni reabrir una tarea cancelada si no es el dueño.
