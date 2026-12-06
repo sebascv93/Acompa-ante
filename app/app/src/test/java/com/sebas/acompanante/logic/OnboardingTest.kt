@@ -26,7 +26,7 @@ class OnboardingTest {
             .forEach { assertEquals(it.name, EstadoPaso.PENDIENTE, OnboardingLogica.estado(it, x)) }
         assertEquals(EstadoPaso.CONCEDIDO, OnboardingLogica.estado(PasoOnb.DATOS_FONDO, x))   // ahorro de datos desactivado
         assertEquals(EstadoPaso.INFO, OnboardingLogica.estado(PasoOnb.FABRICANTE, x))
-        assertEquals(7, OnboardingLogica.pendientes(x.copy(datos = 3), true))
+        assertEquals(7, OnboardingLogica.pendientes(x.copy(restriccionDatos = 3), true))
     }
     @Test fun todoConcedido() {
         val x = e(notif = true, exactas = true, ubic = true, fondo = true, bateria = true, datos = 2, pantalla = true)
