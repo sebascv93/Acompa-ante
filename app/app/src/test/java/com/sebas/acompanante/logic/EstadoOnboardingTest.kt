@@ -1,6 +1,6 @@
 package com.sebas.acompanante.logic
 
-import androidx.test.core.app.ApplicationProvider
+import org.robolectric.RuntimeEnvironment
 import android.content.Context
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,7 +12,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class EstadoOnboardingTest {
-    private val c: Context = ApplicationProvider.getApplicationContext()
+    private val c: Context = RuntimeEnvironment.getApplication()
 
     @Test fun porDefectoNoEstaCompletado() { assertFalse(EstadoOnboarding.de(c).completado) }
 
