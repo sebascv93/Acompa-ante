@@ -43,7 +43,7 @@ begin
 
   if exists (
     select 1 from (values
-      ('crear_tarea(text,uuid,uuid,uuid,boolean)'), ('completar_tarea(uuid)'), ('mis_tareas()'), ('salir_grupo(uuid)'),
+      ('completar_tarea(uuid)'), ('mis_tareas()'), ('salir_grupo(uuid)'),
       ('transferir_admin(uuid,uuid)'), ('borrar_grupo(uuid)'), ('fijar_visibilidad(uuid,timestamptz,boolean)'),
       ('mis_grupos()'), ('actualizar_ubicacion(double precision,double precision)'),
       ('quitar_miembro(uuid,uuid)'), ('unirse_grupo(text)'), ('anadir_miembro(uuid,text)'), ('regenerar_clave(uuid)'),
@@ -51,6 +51,23 @@ begin
     where has_function_privilege('anon', 'acompanante.' || f.s, 'execute')
        or not has_function_privilege('authenticated', 'acompanante.' || f.s, 'execute')
   ) then raise exception 'FALLO estructura: permisos de las RPC'; end if;
+
+  -- v3_grupos deja 5 parámetros; v3.1 la sustituye por una sola de 6 (p_origen default 'app').
+  if (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'acompanante' and p.proname = 'crear_tarea') <> 1
+     or not (
+       case
+         when to_regprocedure('acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)') is not null then
+           has_function_privilege('authenticated', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)', 'execute')
+           and not has_function_privilege('anon', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)', 'execute')
+         when to_regprocedure('acompanante.crear_tarea(text,uuid,uuid,uuid,boolean)') is not null then
+           has_function_privilege('authenticated', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean)', 'execute')
+           and not has_function_privilege('anon', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean)', 'execute')
+         else false
+       end
+     ) then
+    raise exception 'FALLO estructura: crear_tarea no es una sola firma ejecutable por authenticated';
+  end if;
 
   if exists (
     select 1 from (values ('comprobar_salida_admin(uuid,uuid)'), ('tiene_tarea_en_grupo(uuid,uuid)'),

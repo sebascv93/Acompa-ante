@@ -63,12 +63,23 @@ select pg_temp.ok(not exists (
                        'regenerar_clave','unirse_grupo','anadir_miembro','quitar_miembro','mis_invitaciones','aceptar_invitacion','rechazar_invitacion')
      and (p.prosrc ~* 'pos_cifrada' or p.prosrc ~* 'secretos')), '1.4 ninguna lee pos_cifrada ni secretos');
 select pg_temp.ok(not exists (
-  select 1 from (values ('crear_tarea(text,uuid,uuid,uuid,boolean)'), ('completar_tarea(uuid)'), ('mis_tareas()'), ('salir_grupo(uuid)'),
+  select 1 from (values ('completar_tarea(uuid)'), ('mis_tareas()'), ('salir_grupo(uuid)'),
                         ('transferir_admin(uuid,uuid)'), ('borrar_grupo(uuid)'), ('fijar_visibilidad(uuid,timestamptz,boolean)'),
                         ('mis_grupos()'), ('actualizar_ubicacion(double precision,double precision)'),
                         ('quitar_miembro(uuid,uuid)'), ('unirse_grupo(text)'), ('anadir_miembro(uuid,text)'), ('regenerar_clave(uuid)'),
                         ('rotar_clave(uuid,integer,integer)'), ('mis_invitaciones()'), ('aceptar_invitacion(uuid)'), ('rechazar_invitacion(uuid)')) f(s)
-   where has_function_privilege('anon', 'acompanante.' || f.s, 'execute') or not has_function_privilege('authenticated', 'acompanante.' || f.s, 'execute')),
+   where has_function_privilege('anon', 'acompanante.' || f.s, 'execute') or not has_function_privilege('authenticated', 'acompanante.' || f.s, 'execute'))
+  and (select count(*) = 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'acompanante' and p.proname = 'crear_tarea')
+  and case
+        when to_regprocedure('acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)') is not null then
+          has_function_privilege('authenticated', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)', 'execute')
+          and not has_function_privilege('anon', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)', 'execute')
+        when to_regprocedure('acompanante.crear_tarea(text,uuid,uuid,uuid,boolean)') is not null then
+          has_function_privilege('authenticated', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean)', 'execute')
+          and not has_function_privilege('anon', 'acompanante.crear_tarea(text,uuid,uuid,uuid,boolean)', 'execute')
+        else false
+      end,
   '1.5 RPC: authenticated sí, anon no');
 select pg_temp.ok(not exists (
   select 1 from (values ('tiene_tarea_en_grupo(uuid,uuid)'), ('miembro_elegible(uuid,uuid)'), ('purgar_ubicacion_si_no_elegible(uuid)'),

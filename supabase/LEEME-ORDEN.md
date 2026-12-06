@@ -5,7 +5,7 @@ No ejecutes nada de esto en el proyecto real hasta que Lumi revise la seguridad 
 1. `supabase/acompanante_v2.sql`
 2. `supabase/acompanante_v2_auth_trigger.sql` — alta de perfil al registrarse. Va después de v2.
 3. `supabase/acompanante_v3_grupos.sql` — **siempre después de v2.** Tareas compartidas, grupos, invitaciones y frenos.
-4. `supabase/acompanante_v3_1_sitio_tarea.sql` — **después de v3_grupos.** La app cambia el sitio con `cambiar_sitio_tarea`, no con un PATCH de `sitio_id`. Para quitar solo esa función: `supabase/acompanante_v3_1_sitio_tarea_rollback.sql`.
+4. `supabase/acompanante_v3_1_sitio_tarea.sql` — **después de v3_grupos.** La app cambia el sitio con `cambiar_sitio_tarea` (no con un PATCH de `sitio_id`) y marca hecha con `completar_tarea` (no con un PATCH de estado). Sustituye `crear_tarea` por una sola firma de 6 parámetros (`p_origen text default 'app'`, solo `app` o `chat`). Si se vuelve a ejecutar v3_grupos, hay que volver a ejecutar v3.1: si no, conviven las dos firmas y las llamadas de 5 argumentos se vuelven ambiguas. El rollback de v3.1 restaura la `crear_tarea` de 5 parámetros de v3_grupos y quita `cambiar_sitio_tarea`: `supabase/acompanante_v3_1_sitio_tarea_rollback.sql`.
 
 El chat (`acompanante_v3_chat.sql`, en la rama `ronda1/bot-canal-chat`) es independiente: puede aplicarse antes o después de v3_grupos. No hace falta para los grupos.
 

@@ -101,5 +101,31 @@ set local role anon;
 select pg_temp.debe_fallar($q$select acompanante.cambiar_sitio_tarea(current_setting('p.t')::uuid, null)$q$, 'permission denied|permiso denegado', '15 anon no ejecuta la RPC');
 reset role;
 
+-- ---------- origen de crear_tarea (6 parámetros; el 5.º sigue valiendo) ----------
+select pg_temp.ok((select count(*) = 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'acompanante' and p.proname = 'crear_tarea')
+  and to_regprocedure('acompanante.crear_tarea(text,uuid,uuid,uuid,boolean,text)') is not null
+  and to_regprocedure('acompanante.crear_tarea(text,uuid,uuid,uuid,boolean)') is null,
+  '16 solo existe una crear_tarea, de 6 parámetros');
+select pg_temp.como('2a2a2a2a-0000-4000-8000-00000000002a');
+select set_config('p.t5', acompanante.crear_tarea('Cinco argumentos', null, null, null, false)::text, true);
+select set_config('p.t5n', acompanante.crear_tarea(p_texto => 'Cinco con nombre', p_sitio => null, p_asignado => null, p_grupo => null, p_compartida => false)::text, true);
+select set_config('p.tch', acompanante.crear_tarea('Desde el chat', null, null, null, false, 'chat')::text, true);
+select pg_temp.debe_fallar($q$select acompanante.crear_tarea('Mala', null, null, null, false, 'x')$q$, 'origen no válido', '19 origen x no vale');
+select pg_temp.debe_fallar($q$select acompanante.crear_tarea('Bot', null, null, null, false, 'bot')$q$, 'origen no válido', '20 origen bot no entra por esta RPC');
+reset role;
+select pg_temp.ok((select origen = 'app' from acompanante.tareas where id = current_setting('p.t5')::uuid)
+  and (select origen = 'app' from acompanante.tareas where id = current_setting('p.t5n')::uuid),
+  '17 con 5 argumentos, posicionales o con nombre, el origen es app');
+select pg_temp.ok((select origen = 'chat' from acompanante.tareas where id = current_setting('p.tch')::uuid),
+  '18 con p_origen chat, el origen es chat');
+reset role;
+update acompanante.tareas_freno set ts = now() - interval '2 days' where usuario_id = '2a2a2a2a-0000-4000-8000-00000000002a';
+insert into acompanante.tareas_freno(usuario_id, ts)
+  select '2a2a2a2a-0000-4000-8000-00000000002a', now() from generate_series(1, 60);
+select pg_temp.como('2a2a2a2a-0000-4000-8000-00000000002a');
+select pg_temp.debe_fallar($q$select acompanante.crear_tarea('Una de más', null, null, null, false)$q$, '^demasiadas tareas$', '21 el freno de 60 por hora sigue');
+reset role;
+
 select 'TODAS OK';
 rollback;
