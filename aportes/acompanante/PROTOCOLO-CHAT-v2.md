@@ -42,7 +42,7 @@ Si el filtro SQL (capa 1) ve un mensaje **claramente ajeno**, `enviar_mensaje` g
 Columna interna no visible para la app: `intentos` (reintentos del bot).
 RLS: `authenticated` solo puede hacer **SELECT de sus filas** (`usuario_id = auth.uid()`); ni INSERT ni UPDATE ni DELETE directos. `anon`: nada.
 Índices: `(usuario_id, creado desc)`, pendientes del bot, `creado`, `en_respuesta_a`, único `(usuario_id, id_cliente)`.
-Borrado a los 30 días: `acompanante.limpiar_chat()` (pg_cron diario si existe; además `enviar_mensaje` limpia lo del propio usuario y le deja como mucho 500 filas).
+Borrado a los 30 días: `acompanante.limpiar_chat()` no se ejecuta sola. El trabajo diario de `pg_cron` es opcional (`supabase/acompanante_v3_chat_cron_opcional.sql`, solo con OK explícito de Sebas). `enviar_mensaje` limpia lo del propio usuario y le deja como mucho 500 filas.
 
 ## 3. RPC para la app (`authenticated`, SECURITY DEFINER, `search_path` fijo)
 
@@ -125,3 +125,4 @@ La URL y la clave **no están en el repo**: las mete Sebas por SQL tras crear la
 - Función extra `bot_responder_b64` (misma validación) para que el bot no tenga que meter texto en SQL.
 - Cabecera del webhook configurable (`webhook_bot_cabecera`, `webhook_bot_prefijo`) porque el formato exacto del panel de routines está por confirmar.
 - Funciones internas: `chat_fuera_de_tema`, `chat_normalizar`, `chat_rechazo_texto`, `chat_validar_propuestas`, `chat_avisar_bot`, `limpiar_chat` (sin acceso para la app).
+- La migración no programa `pg_cron`. `limpiar_chat()` queda definida y no la ejecuta nadie automáticamente. El trabajo diario `acompanante_limpiar_chat` (04:17 UTC) está en `supabase/acompanante_v3_chat_cron_opcional.sql` y solo se aplica con OK explícito de Sebas. Mientras tanto, `enviar_mensaje` limpia lo del propio usuario (más de 30 días y como mucho 500 filas).

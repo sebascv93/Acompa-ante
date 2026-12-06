@@ -11,6 +11,9 @@
 --  * El trigger avisa a la routine del bot con pg_net SOLO si acompanante.config tiene webhook_bot_url y
 --    webhook_bot_clave; el cuerpo es siempre {"evento":"chat_nuevo"} (sin texto del usuario).
 --  * La URL y la clave del webhook NUNCA van en el repo: se rellenan por SQL directo con el OK de Sebas.
+--  * Este fichero no programa nada: no llama a cron.schedule. limpiar_chat() queda definida
+--    y no la ejecuta nadie automáticamente. La programación diaria está en
+--    acompanante_v3_chat_cron_opcional.sql y solo se ejecuta con el OK explícito de Sebas.
 
 -- ---------------------------------------------------------------- tablas
 create table if not exists acompanante.chat_mensajes (
@@ -131,7 +134,8 @@ begin
   end if;
   insert into acompanante.chat_freno(usuario_id) values (yo);
 
-  -- Limpieza ligera del propio usuario (por si no hay pg_cron): >30 días y como mucho 500 filas.
+  -- Limpieza ligera del propio usuario: >30 días y como mucho 500 filas.
+  -- limpiar_chat() no se ejecuta sola; la programación diaria es un script aparte.
   delete from acompanante.chat_mensajes where usuario_id = yo and creado < now() - interval '30 days';
   delete from acompanante.chat_mensajes where id in (
     select id from acompanante.chat_mensajes where usuario_id = yo order by creado desc offset 499);
@@ -438,16 +442,6 @@ revoke all on function acompanante.bot_pendientes(int), acompanante.bot_responde
 grant execute on function acompanante.bot_pendientes(int), acompanante.bot_responder(uuid, text, jsonb), acompanante.bot_responder_b64(text),
   acompanante.bot_rechazar(uuid) to service_role;
 
--- ---------------------------------------------------------------- limpieza programada (si existe pg_cron)
--- Si pg_cron está instalado, se programa limpiar_chat() a diario (04:17 UTC). Si no, la limpieza la hace
--- enviar_mensaje() por usuario y se puede lanzar a mano: select acompanante.limpiar_chat();
-do $$
-begin
-  if to_regnamespace('cron') is not null and to_regclass('cron.job') is not null then
-    if not exists (select 1 from cron.job where jobname = 'acompanante_limpiar_chat') then
-      perform cron.schedule('acompanante_limpiar_chat', '17 4 * * *', 'select acompanante.limpiar_chat()');
-    end if;
-  else
-    raise notice 'acompanante: pg_cron no está instalado; la limpieza de 30 días la hace enviar_mensaje() y acompanante.limpiar_chat() a mano';
-  end if;
-end $$;
+-- La migración termina aquí. No programa pg_cron. limpiar_chat() se puede lanzar a mano
+-- (select acompanante.limpiar_chat()) o, con el OK explícito de Sebas, con
+-- supabase/acompanante_v3_chat_cron_opcional.sql.

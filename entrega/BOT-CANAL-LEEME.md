@@ -4,7 +4,7 @@ Runbook. Autor: bot Acompañante · 6 dic 2026 (Europe/Madrid).
 **Estado al abrir el PR: NADA aplicado en el Supabase compartido, ninguna routine creada ni activa, ningún webhook configurado, `pg_net` sin tocar.**
 Cada paso marcado con 🔒 necesita el **OK expreso de Sebas** en ese momento. Lumi revisa el SQL (seguridad/RLS) antes del paso 2.
 
-Ficheros: `supabase/acompanante_v3_chat.sql` (migración), `supabase/tests/chat_v3_pruebas.sql` (pruebas con ROLLBACK), `aportes/acompanante/PROTOCOLO-CHAT-v2.md` (contrato), `aportes/acompanante/INSTRUCCIONES-BOT-v2.md` (reglas, plantilla de la routine, riesgo de inyección), `aportes/acompanante/pruebas/` (casos y resultado en seco).
+Ficheros: `supabase/acompanante_v3_chat.sql` (migración; no programa nada), `supabase/acompanante_v3_chat_cron_opcional.sql` (programación diaria, solo con OK explícito de Sebas), `supabase/tests/chat_v3_pruebas.sql` (pruebas con ROLLBACK), `aportes/acompanante/PROTOCOLO-CHAT-v2.md` (contrato), `aportes/acompanante/INSTRUCCIONES-BOT-v2.md` (reglas, plantilla de la routine, riesgo de inyección), `aportes/acompanante/pruebas/` (casos y resultado en seco).
 
 ## Qué se le pide a Sebas, en orden
 
@@ -18,6 +18,7 @@ Ficheros: `supabase/acompanante_v3_chat.sql` (migración), `supabase/tests/chat_
 | 6 | Copiar URL y clave del webhook a `acompanante.config` | **Sebas** (SQL Editor) | lo hace él |
 | 7 | Activar la routine y probar con un usuario de prueba | bot + Sebas | 🔒 OK para activar |
 | 8 | Decidir sobre el riesgo de inyección | Sebas | aceptar o pedir la opción (a) |
+| opc. | Programar la limpieza diaria con `pg_cron` | Sebas o bot | 🔒 OK explícito; si no se da, no se ejecuta |
 
 ### 1. 🔒 Comprobaciones de solo lectura
 ```sql
@@ -33,8 +34,11 @@ Qué crea (solo en el esquema `acompanante`; no toca `public`, `talon`, `menteiq
 - funciones `enviar_mensaje`, `resolver_propuesta`, `borrar_chat` (app), `bot_pendientes`, `bot_responder`, `bot_responder_b64`, `bot_rechazar` (bot), y las internas `chat_fuera_de_tema`, `chat_normalizar`, `chat_rechazo_texto`, `chat_validar_propuestas`, `chat_avisar_bot`, `limpiar_chat`;
 - trigger `chat_mensajes_avisar_bot`;
 - dos filas nuevas en `acompanante.config`: `webhook_bot_cabecera = Authorization` y `webhook_bot_prefijo = 'Bearer '` (sin URL ni clave: el trigger no hace nada todavía);
-- **si `pg_cron` ya existe**, un trabajo `acompanante_limpiar_chat` (diario, 04:17 UTC) que borra lo de más de 30 días. Si Sebas prefiere que no, quitarlo con `select cron.unschedule('acompanante_limpiar_chat');` (la limpieza por usuario en `enviar_mensaje` sigue funcionando).
-No habilita extensiones ni lee `acompanante.secretos`.
+- la función `limpiar_chat` (nadie la ejecuta automáticamente). `enviar_mensaje` sigue limpiando los mensajes del propio usuario (más de 30 días y tope de 500 filas).
+No llama a `cron.schedule`, no habilita extensiones ni lee `acompanante.secretos`.
+
+### Opcional. Programar la limpieza diaria
+Solo con el **OK explícito de Sebas**. La migración no lo hace. Ejecutar `supabase/acompanante_v3_chat_cron_opcional.sql` (idempotente). Requiere `pg_cron` y la migración v3 ya aplicada. Crea el trabajo `acompanante_limpiar_chat` (diario, 04:17 UTC) que llama a `acompanante.limpiar_chat()`. Si el trabajo ya existe, no lo duplica. Sin este paso, nadie ejecuta `limpiar_chat()` automáticamente.
 
 ### 3. 🔒 Pruebas en el proyecto
 `supabase/tests/chat_v3_pruebas.sql` entero. Todo va en `BEGIN … ROLLBACK`: crea 4 usuarios de prueba en `auth.users` (ids fijos `0a0a…`, `0b0b…`, `0c0c…`, `0d0d…`, correo `@acompanante.invalid`, sin `app=acompanante`, así que no salta el alta de perfil) y los deshace. Debe terminar con «TODAS LAS PRUEBAS OK». Las pruebas del webhook (11.x, 12.3) se saltan solas si no hay el `pg_net` simulado de local: en el proyecto real no hacen llamadas.
@@ -82,5 +86,6 @@ drop function if exists acompanante.enviar_mensaje(text, text), acompanante.reso
   acompanante.chat_fuera_de_tema(text), acompanante.chat_normalizar(text), acompanante.chat_rechazo_texto();
 drop table if exists acompanante.chat_freno, acompanante.chat_mensajes;
 delete from acompanante.config where clave in ('webhook_bot_url', 'webhook_bot_clave', 'webhook_bot_cabecera', 'webhook_bot_prefijo');
--- si se programó: select cron.unschedule('acompanante_limpiar_chat');
+-- Desmontaje del trabajo opcional, solo si se aplicó supabase/acompanante_v3_chat_cron_opcional.sql:
+-- select cron.unschedule('acompanante_limpiar_chat');
 ```
