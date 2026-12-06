@@ -11,8 +11,13 @@
 -- está activo; false si está desactivado o si no hay perfil (la otra app no es
 -- una cuenta desactivada: simplemente no hay fila). No se le añade la sesión:
 -- un reset de contraseña no debe parecer una desactivación. Se vuelve a crear
--- igual, porque la política del chat la llama.
+-- igual. La política llama a puede_leer() (yo_activo y sesión vigente), no a
+-- yo_activo() solo: así el REST directo tampoco sirve con un session_id muerto.
 -- Vuelta atrás: acompanante_v3_7_chat_activo_rollback.sql
+-- Ese rollback va ANTES del de v3.6: aquí las políticas llaman a puede_leer.
+--
+-- Reescribe políticas. lock_timeout para no quedarse esperando el candado.
+set local lock_timeout = '3s';
 
 do $$
 begin
@@ -20,8 +25,9 @@ begin
      or to_regprocedure('acompanante.resolver_propuesta(uuid,text,boolean)') is null
      or to_regprocedure('acompanante.borrar_chat()') is null
      or to_regprocedure('acompanante.exigir_activo()') is null
+     or to_regprocedure('acompanante.puede_leer()') is null
      or to_regclass('acompanante.chat_mensajes') is null then
-    raise exception 'aplica antes el SQL del chat y v3.3';
+    raise exception 'aplica antes el SQL del chat, v3.3 y acompanante_v3_6_revocar_sesiones.sql';
   end if;
 end $$;
 
@@ -121,7 +127,9 @@ end $$;
 
 
 -- El mismo cuerpo que v3.3. La prueba 6.7 depende de que, desactivado, sea false
--- y la RLS no devuelva filas. No mirar auth.sessions aquí.
+-- y la RLS no devuelva filas. No mira auth.sessions: el cliente distingue
+-- «desactivada» (false) de «sesión cerrada» (yo_activo sigue true, pero la
+-- política y las RPC ya no dejan pasar).
 create or replace function acompanante.yo_activo() returns boolean
 language sql stable security definer set search_path = acompanante, pg_temp as $$
   select exists (
@@ -132,9 +140,61 @@ $$;
 revoke all on function acompanante.yo_activo() from public, anon;
 grant execute on function acompanante.yo_activo() to authenticated;
 
+-- (select puede_leer()) es STABLE: el plan lo calcula una vez, no por fila.
+-- Sin session_id no rechaza. Con session_id y sin fila, el SELECT queda vacío
+-- (igual que una cuenta desactivada: no se convierte en error 500).
+drop policy if exists perfiles_ver on acompanante.perfiles;
+create policy perfiles_ver on acompanante.perfiles for select to authenticated
+  using ((select acompanante.puede_leer()) and (id = (select auth.uid()) or acompanante.comparten_grupo(id)));
+drop policy if exists perfiles_editar on acompanante.perfiles;
+create policy perfiles_editar on acompanante.perfiles for update to authenticated
+  using ((select acompanante.puede_leer()) and id = (select auth.uid()))
+  with check ((select acompanante.puede_leer()) and id = (select auth.uid()));
+
+drop policy if exists grupos_ver on acompanante.grupos;
+create policy grupos_ver on acompanante.grupos for select to authenticated
+  using ((select acompanante.puede_leer()) and acompanante.es_miembro(id));
+
+drop policy if exists miembros_ver on acompanante.miembros;
+create policy miembros_ver on acompanante.miembros for select to authenticated
+  using ((select acompanante.puede_leer()) and acompanante.es_miembro(grupo_id));
+
+drop policy if exists sitios_duenyo on acompanante.sitios;
+create policy sitios_duenyo on acompanante.sitios for all to authenticated
+  using ((select acompanante.puede_leer()) and duenyo = (select auth.uid()))
+  with check ((select acompanante.puede_leer()) and duenyo = (select auth.uid()));
+
+drop policy if exists tareas_ver on acompanante.tareas;
+create policy tareas_ver on acompanante.tareas for select to authenticated
+  using ((select acompanante.puede_leer()) and (duenyo = (select auth.uid()) or asignado_a = (select auth.uid()) or (compartida and acompanante.es_miembro(grupo_id))));
+drop policy if exists tareas_editar on acompanante.tareas;
+create policy tareas_editar on acompanante.tareas for update to authenticated
+  using ((select acompanante.puede_leer()) and (duenyo = (select auth.uid()) or asignado_a = (select auth.uid()) or (compartida and acompanante.es_miembro(grupo_id))))
+  with check ((select acompanante.puede_leer()) and (duenyo = (select auth.uid()) or asignado_a = (select auth.uid()) or (compartida and acompanante.es_miembro(grupo_id))));
+drop policy if exists tareas_borrar on acompanante.tareas;
+create policy tareas_borrar on acompanante.tareas for delete to authenticated
+  using ((select acompanante.puede_leer()) and duenyo = (select auth.uid()));
+
+drop policy if exists avisos_ver on acompanante.avisos_cercania;
+create policy avisos_ver on acompanante.avisos_cercania for select to authenticated
+  using ((select acompanante.puede_leer()) and para = (select auth.uid()));
+
+create or replace view acompanante.tareas_visibles
+with (security_barrier = true) as
+select t.id, t.duenyo, t.texto, t.estado, t.origen,
+       case when t.duenyo = (select auth.uid()) or t.asignado_a = (select auth.uid()) then t.sitio_id end as sitio_id,
+       t.asignado_a, t.grupo_id, t.compartida, t.completada_por, t.completada_en, t.creado, t.actualizado
+  from acompanante.tareas t
+ where (select acompanante.puede_leer())
+   and (t.duenyo = (select auth.uid())
+        or t.asignado_a = (select auth.uid())
+        or (t.compartida and acompanante.es_miembro(t.grupo_id)));
+revoke all on acompanante.tareas_visibles from public, anon;
+grant select on acompanante.tareas_visibles to authenticated;
+
 drop policy if exists chat_ver on acompanante.chat_mensajes;
 create policy chat_ver on acompanante.chat_mensajes for select to authenticated
-  using (usuario_id = auth.uid() and acompanante.yo_activo());
+  using ((select acompanante.puede_leer()) and usuario_id = (select auth.uid()));
 
 revoke all on function acompanante.enviar_mensaje(text, text), acompanante.resolver_propuesta(uuid, text, boolean), acompanante.borrar_chat()
   from public, anon;

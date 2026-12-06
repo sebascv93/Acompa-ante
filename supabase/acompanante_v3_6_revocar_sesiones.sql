@@ -13,6 +13,12 @@
 -- SQL y los tokens antiguos no se quedan fuera.
 -- Vuelta atrás: acompanante_v3_6_revocar_sesiones_rollback.sql
 -- Las sesiones ya borradas no vuelven.
+-- Ese rollback va ANTES del de v3.5 (este fichero usa usuario_acompanante)
+-- y DESPUÉS del de v3.7 (las políticas de v3.7 llaman a puede_leer).
+--
+-- Los DELETE de sesiones bloquean filas de auth. El límite vale en esta
+-- transacción y, al ejecutarse, dentro de revocar_sesiones.
+set local lock_timeout = '3s';
 
 do $$
 begin
@@ -30,10 +36,15 @@ create or replace function acompanante.revocar_sesiones(p_usuario uuid) returns 
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
 declare
   tipo text;
+  espera text;
 begin
   if p_usuario is null or not acompanante.usuario_acompanante(p_usuario) then
     return;
   end if;
+
+  -- auth.sessions y auth.refresh_tokens son del proyecto compartido.
+  espera := current_setting('lock_timeout');
+  perform set_config('lock_timeout', '3s', true);
 
   if to_regclass('auth.refresh_tokens') is not null
      and to_regclass('auth.sessions') is not null
@@ -60,11 +71,18 @@ begin
   if to_regclass('auth.sessions') is not null then
     delete from auth.sessions where user_id = p_usuario;
   end if;
+
+  perform set_config('lock_timeout', espera, true);
+exception when others then
+  perform set_config('lock_timeout', espera, true);
+  raise;
 end $$;
 
--- Rechaza la RPC si el JWT trae un session_id que ya no existe.
--- Sin perfil (la otra app) o sin session_id: no dice nada.
-create or replace function acompanante.exigir_sesion_propia() returns void
+-- El mismo criterio para RPC (lanzan) y para RLS (filtran, sin convertir el
+-- SELECT en error). Sin perfil, o sin session_id, o con un session_id que no
+-- es un uuid: no se rechaza. Con session_id uuid y sin fila: no está vigente.
+-- STABLE para que la política lo evalúe una vez por sentencia, no por fila.
+create or replace function acompanante.sesion_vigente() returns boolean
 language plpgsql stable security definer set search_path = acompanante, pg_temp as $$
 declare
   yo uuid := auth.uid();
@@ -72,10 +90,10 @@ declare
   claims text;
 begin
   if yo is null or not acompanante.usuario_acompanante(yo) then
-    return;
+    return true;
   end if;
   if to_regclass('auth.sessions') is null then
-    return;
+    return true;
   end if;
   begin
     claims := current_setting('request.jwt.claims', true);
@@ -89,9 +107,22 @@ begin
     sid := nullif(btrim(coalesce(current_setting('request.jwt.claim.session_id', true), '')), '');
   end if;
   if sid is null or sid !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
-    return;
+    return true;
   end if;
-  if not exists (select 1 from auth.sessions s where s.id = sid::uuid and s.user_id = yo) then
+  return exists (select 1 from auth.sessions s where s.id = sid::uuid and s.user_id = yo);
+end $$;
+
+-- No se mete la sesión dentro de yo_activo(): el cliente lo usa para «desactivada».
+-- Un reset con la cuenta activa no debe verse como desactivación.
+create or replace function acompanante.puede_leer() returns boolean
+language sql stable security definer set search_path = acompanante, pg_temp as $$
+  select acompanante.yo_activo() and acompanante.sesion_vigente();
+$$;
+
+create or replace function acompanante.exigir_sesion_propia() returns void
+language plpgsql stable security definer set search_path = acompanante, pg_temp as $$
+begin
+  if not acompanante.sesion_vigente() then
     raise exception 'sesión cerrada';
   end if;
 end $$;
@@ -161,3 +192,7 @@ end $$;
 revoke all on function acompanante.revocar_sesiones(uuid) from public, anon, authenticated;
 revoke all on function acompanante.exigir_sesion_propia() from public, anon, authenticated;
 revoke all on function acompanante.exigir_activo() from public, anon, authenticated;
+revoke all on function acompanante.sesion_vigente() from public, anon;
+revoke all on function acompanante.puede_leer() from public, anon;
+grant execute on function acompanante.sesion_vigente() to authenticated;
+grant execute on function acompanante.puede_leer() to authenticated;

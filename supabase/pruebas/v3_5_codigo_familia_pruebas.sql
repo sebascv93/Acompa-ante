@@ -154,8 +154,13 @@ insert into acompanante.superadmins(usuario_id) values ('a5100000-0000-4000-8000
 select pg_temp.como('a5100000-0000-4000-8000-000000000007');
 select set_config('p.nuevo', acompanante.admin_rotar_codigo_familia(), true);
 reset role;
+-- Sustituye la 3.1b de admin_v3_3_pruebas.sql («solo se guarda el hash»),
+-- que exigía valor = hash_clave(codigo). Desde v3.5 el valor es el bcrypt de ese sha256.
 select pg_temp.ok(
-  (select left(valor, 4) = '$2a$' and valor <> acompanante.hash_clave(current_setting('p.nuevo'))
+  (select left(valor, 4) = '$2a$'
+      and valor = extensions.crypt(acompanante.hash_clave(current_setting('p.nuevo')), valor)
+      and valor <> acompanante.hash_clave(current_setting('p.nuevo'))
+      and valor <> current_setting('p.nuevo')
      from acompanante.config where clave = 'codigo_familia_hash')
   and acompanante.comprobar_codigo_familia(current_setting('p.nuevo'))
   and not acompanante.comprobar_codigo_familia('FAMILIA-OK1')
@@ -163,7 +168,7 @@ select pg_temp.ok(
     select 1 from acompanante.auditoria_admin
      where accion = 'rotar_codigo_familia' and detalle::text like '%' || current_setting('p.nuevo') || '%'
   ),
-  '9.15 rotar guarda bcrypt, no anota el código y el anterior deja de valer');
+  '3.1b solo se guarda el hash con sal (crypt del sha256, no el sha256 pelado)');
 
 select 'TODAS OK';
 rollback;

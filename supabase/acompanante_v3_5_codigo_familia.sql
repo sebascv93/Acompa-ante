@@ -13,7 +13,24 @@
 -- Los códigos actuales siguen valiendo sin conocer el texto. Un SHA-256 legado
 -- también sigue valiendo, por si esta migración se reanuda a medias.
 -- Vuelta atrás: acompanante_v3_5_codigo_familia_rollback.sql
--- El texto borrado de la metadata no se puede restaurar.
+-- Ese rollback NO deja el esquema como v3.4: comprobar_codigo_familia sigue
+-- aceptando bcrypt y el SHA-256, y el código ya quitado de la metadata no vuelve.
+-- Hay que deshacer antes v3.6 (usa usuario_acompanante).
+--
+-- La prueba 3.1b de admin v3.3 («valor = hash_clave(codigo)») queda obsoleta:
+-- el valor nuevo es crypt(hash_clave(codigo), valor). La versión actualizada
+-- está en supabase/pruebas/v3_5_codigo_familia_pruebas.sql.
+--
+-- Comprobación previa, fuera de este repo: aquí solo Acompañante escribe la clave
+-- codigo_familia (alta en Supabase.kt y el relé). Las cuentas de GitHub visibles
+-- (Acompa-ante, sebas-ia-poli0, actualidad--pwa) no muestran que Hablamos, Talón
+-- o MenteIQ usen esa clave. Antes de aplicar, confirmarlo en el código de la otra
+-- app: la limpieza no toca a quien no tiene perfil y cuya app no es acompanante,
+-- pero sí quita la clave si esa persona también tiene perfil aquí.
+--
+-- El editor SQL ejecuta el fichero en una transacción. Este límite cubre el
+-- trigger de auth.users y el UPDATE de limpieza, que bloquean la tabla compartida.
+set local lock_timeout = '3s';
 
 do $$
 begin

@@ -2,6 +2,10 @@
 -- No recrea las sesiones ya borradas.
 -- exigir_activo vuelve a mirar solo el perfil. Si v3.8 sigue aplicada, un admin
 -- desactivado sigue sin poderes (eso lo pone v3.8, no esta vuelta atrás).
+--
+-- Orden: DESPUÉS del rollback de v3.7 (sus políticas llaman a puede_leer) y
+-- ANTES del rollback de v3.5 (este fichero necesita usuario_acompanante, que
+-- v3.5 borra al deshacerse).
 
 create or replace function acompanante.exigir_activo() returns void
 language plpgsql stable security definer set search_path = acompanante, pg_temp as $$
@@ -58,5 +62,7 @@ begin
   return temp;
 end $$;
 
+drop function if exists acompanante.puede_leer();
+drop function if exists acompanante.sesion_vigente();
 drop function if exists acompanante.revocar_sesiones(uuid);
 drop function if exists acompanante.exigir_sesion_propia();

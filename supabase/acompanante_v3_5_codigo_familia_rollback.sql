@@ -1,12 +1,19 @@
--- Vuelta atrás de v3.5.
--- El código que ya se borró de raw_user_meta_data NO vuelve.
--- El verificador bcrypt NO se convierte otra vez en SHA-256 (no se puede).
--- comprobar_codigo_familia sigue aceptando bcrypt y el SHA-256 legado, para no
--- dejar el alta rota. admin_rotar_codigo_familia vuelve a guardar solo el SHA-256:
--- la próxima rotación debilita el verificador. El trigger de alta vuelve a dejar
--- el código en la metadata. No lo apliques si el alta nueva funciona.
--- Quitar antes v3.6 si está aplicada: si no, revocar_sesiones se queda sin
--- usuario_acompanante.
+-- Vuelta atrás de v3.5. No es una vuelta literal a v3.4.
+--
+-- Orden: este fichero va EL ÚLTIMO. Antes, el rollback de v3.7 (si se aplicó),
+-- luego el de v3.8, el de v3.9 da igual respecto a estos dos, y el de v3.6
+-- ANTES que este: v3.6 llama a usuario_acompanante, que aquí se borra.
+--
+-- Qué no vuelve a quedar como v3.4:
+--   * comprobar_codigo_familia sigue aceptando el bcrypt Y el SHA-256 legado.
+--     Si solo comparara el SHA-256, el código actual dejaría de valer.
+--   * El texto de codigo_familia ya borrado de raw_user_meta_data no vuelve.
+--   * admin_rotar_codigo_familia sí vuelve a guardar solo el SHA-256: la
+--     siguiente rotación debilita el verificador. El trigger de alta vuelve a
+--     dejar el código en la metadata. No lo apliques si el alta nueva funciona.
+--
+-- El drop del trigger bloquea auth.users. Mismo límite que la ida.
+set local lock_timeout = '3s';
 
 drop trigger if exists acompanante_ocultar_codigo_familia on auth.users;
 drop function if exists acompanante.ocultar_codigo_familia();

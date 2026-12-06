@@ -1,5 +1,9 @@
--- Vuelta atrás de v3.7. Deja el chat como en acompanante_v3_chat.sql.
--- No restaura mensajes. Va antes de deshacer v3.6 si se quiere el orden inverso completo.
+-- Vuelta atrás de v3.7. Deja el chat como en acompanante_v3_chat.sql y las
+-- políticas de v3.3 (yo_activo, sin mirar la sesión).
+-- No restaura mensajes. Va ANTES del rollback de v3.6: si no, puede_leer
+-- desaparece mientras las políticas todavía lo llaman.
+-- El de v3.6, a su vez, va ANTES del de v3.5.
+set local lock_timeout = '3s';
 
 create or replace function acompanante.enviar_mensaje(p_texto text, p_id_cliente text default null) returns jsonb
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
@@ -92,8 +96,54 @@ begin
 end $$;
 
 
+-- Políticas como quedaron en v3.3: yo_activo, sin sesión. yo_activo() no se borra.
+drop policy if exists perfiles_ver on acompanante.perfiles;
+create policy perfiles_ver on acompanante.perfiles for select to authenticated
+  using (acompanante.yo_activo() and (id = auth.uid() or acompanante.comparten_grupo(id)));
+drop policy if exists perfiles_editar on acompanante.perfiles;
+create policy perfiles_editar on acompanante.perfiles for update to authenticated
+  using (acompanante.yo_activo() and id = auth.uid())
+  with check (acompanante.yo_activo() and id = auth.uid());
+
+drop policy if exists grupos_ver on acompanante.grupos;
+create policy grupos_ver on acompanante.grupos for select to authenticated
+  using (acompanante.yo_activo() and acompanante.es_miembro(id));
+
+drop policy if exists miembros_ver on acompanante.miembros;
+create policy miembros_ver on acompanante.miembros for select to authenticated
+  using (acompanante.yo_activo() and acompanante.es_miembro(grupo_id));
+
+drop policy if exists sitios_duenyo on acompanante.sitios;
+create policy sitios_duenyo on acompanante.sitios for all to authenticated
+  using (acompanante.yo_activo() and duenyo = auth.uid())
+  with check (acompanante.yo_activo() and duenyo = auth.uid());
+
+drop policy if exists tareas_ver on acompanante.tareas;
+create policy tareas_ver on acompanante.tareas for select to authenticated
+  using (acompanante.yo_activo() and (duenyo = auth.uid() or asignado_a = auth.uid() or (compartida and acompanante.es_miembro(grupo_id))));
+drop policy if exists tareas_editar on acompanante.tareas;
+create policy tareas_editar on acompanante.tareas for update to authenticated
+  using (acompanante.yo_activo() and (duenyo = auth.uid() or asignado_a = auth.uid() or (compartida and acompanante.es_miembro(grupo_id))))
+  with check (acompanante.yo_activo() and (duenyo = auth.uid() or asignado_a = auth.uid() or (compartida and acompanante.es_miembro(grupo_id))));
+drop policy if exists tareas_borrar on acompanante.tareas;
+create policy tareas_borrar on acompanante.tareas for delete to authenticated
+  using (acompanante.yo_activo() and duenyo = auth.uid());
+
+drop policy if exists avisos_ver on acompanante.avisos_cercania;
+create policy avisos_ver on acompanante.avisos_cercania for select to authenticated
+  using (acompanante.yo_activo() and para = auth.uid());
+
+create or replace view acompanante.tareas_visibles
+with (security_barrier = true) as
+select t.id, t.duenyo, t.texto, t.estado, t.origen,
+       case when t.duenyo = auth.uid() or t.asignado_a = auth.uid() then t.sitio_id end as sitio_id,
+       t.asignado_a, t.grupo_id, t.compartida, t.completada_por, t.completada_en, t.creado, t.actualizado
+  from acompanante.tareas t
+ where acompanante.yo_activo()
+   and (t.duenyo = auth.uid()
+        or t.asignado_a = auth.uid()
+        or (t.compartida and acompanante.es_miembro(t.grupo_id)));
+
 drop policy if exists chat_ver on acompanante.chat_mensajes;
 create policy chat_ver on acompanante.chat_mensajes for select to authenticated
   using (usuario_id = auth.uid());
-
--- yo_activo() no se toca: es de v3.3 y el cliente la sigue llamando.

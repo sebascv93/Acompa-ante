@@ -24,6 +24,12 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
   perform set_config('role', 'authenticated', true);
 end $$;
+create function pg_temp.con_sesion(u text, s text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', u, 'role', 'authenticated', 'session_id', s)::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
 
 set local session_replication_role = replica;
 insert into auth.users(id, email, raw_user_meta_data) values
@@ -97,6 +103,48 @@ select pg_temp.ok(
   and (select prosrc from pg_proc where oid = 'acompanante.yo_activo()'::regprocedure) ~ 'p\.activo'
   and (select prosrc from pg_proc where oid = 'acompanante.yo_activo()'::regprocedure) !~ 'session',
   '11.13 yo_activo sigue siendo el boolean SECURITY DEFINER de v3.3');
+
+-- REST directo: sin session_id se sigue viendo; con session_id muerto, no.
+-- yo_activo() sigue true: la cuenta está activa, la sesión no.
+insert into auth.sessions(id, user_id) values
+  ('a71a0000-0000-4000-8000-0000000000a1', 'a7100000-0000-4000-8000-000000000002');
+select pg_temp.con_sesion('a7100000-0000-4000-8000-000000000002', 'a71a0000-0000-4000-8000-0000000000a1');
+select pg_temp.ok(
+  acompanante.yo_activo()
+  and acompanante.sesion_vigente()
+  and (select count(*) > 0 from acompanante.perfiles)
+  and (select count(*) > 0 from acompanante.chat_mensajes),
+  '11.14 con la sesión viva el REST sigue');
+reset role;
+delete from auth.sessions where id = 'a71a0000-0000-4000-8000-0000000000a1';
+select pg_temp.con_sesion('a7100000-0000-4000-8000-000000000002', 'a71a0000-0000-4000-8000-0000000000a1');
+select pg_temp.ok(
+  acompanante.yo_activo()
+  and not acompanante.sesion_vigente()
+  and (select count(*) = 0 from acompanante.perfiles)
+  and (select count(*) = 0 from acompanante.chat_mensajes)
+  and (select count(*) = 0 from acompanante.tareas_visibles),
+  '11.15 session_id sin fila: yo_activo true y el REST vacío');
+select pg_temp.debe_fallar('select acompanante.mis_funciones()', 'sesión cerrada', '11.16 la RPC también rechaza esa sesión');
+reset role;
+select pg_temp.como('a7100000-0000-4000-8000-000000000002');
+select pg_temp.ok(
+  acompanante.sesion_vigente()
+  and (select count(*) > 0 from acompanante.perfiles),
+  '11.17 sin session_id no se rechaza');
+reset role;
+
+select pg_temp.ok(
+  (select bool_and(qual like '%(SELECT acompanante.puede_leer()%' or qual like '%( SELECT acompanante.puede_leer()%')
+     from pg_policies
+    where schemaname = 'acompanante'
+      and policyname in ('perfiles_ver','perfiles_editar','grupos_ver','miembros_ver','sitios_duenyo',
+                         'tareas_ver','tareas_editar','tareas_borrar','avisos_ver','chat_ver'))
+  and (select count(*) = 10 from pg_policies
+        where schemaname = 'acompanante'
+          and policyname in ('perfiles_ver','perfiles_editar','grupos_ver','miembros_ver','sitios_duenyo',
+                             'tareas_ver','tareas_editar','tareas_borrar','avisos_ver','chat_ver')),
+  '11.18 las políticas llaman a puede_leer una vez (SELECT)');
 
 select 'TODAS OK';
 rollback;
