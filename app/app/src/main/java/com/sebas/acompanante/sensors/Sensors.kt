@@ -181,6 +181,7 @@ class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val ev = GeofencingEvent.fromIntent(i) ?: return
         if (ev.hasError()) return
+        if (ev.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER) com.sebas.acompanante.net.Supervisor.alerta(c.applicationContext, "geovalla")
         if (ev.geofenceTransition == Geofence.GEOFENCE_TRANSITION_DWELL) {
             val ids = ev.triggeringGeofences.orEmpty().map { it.requestId }; val app = c.applicationContext
             async { Engine.onDwell(app, ids) }; return

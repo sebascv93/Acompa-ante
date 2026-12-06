@@ -224,6 +224,7 @@ class AlarmaReceiver : BroadcastReceiver() {
     companion object { const val ACCION_SONAR = "com.sebas.acompanante.ALARMA" }
     override fun onReceive(c: Context, i: Intent) {
         if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) { Alarmas.reprogramarTodas(c); return }
+        com.sebas.acompanante.net.Supervisor.alerta(c.applicationContext, "alerta.despertador")
         val s = Intent(c, AlarmaService::class.java).setAction(AlarmaService.ACCION_SONAR).putExtra("id", i.getStringExtra("id"))
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s) else c.startService(s)
     }

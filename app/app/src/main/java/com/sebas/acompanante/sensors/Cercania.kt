@@ -6,6 +6,9 @@ import com.sebas.acompanante.Notifier
 import com.sebas.acompanante.data.*
 import com.sebas.acompanante.logic.*
 import com.sebas.acompanante.net.GruposSupabase
+import com.sebas.acompanante.net.Supervisor
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.concurrent.TimeUnit
 
 /**
@@ -31,8 +34,20 @@ object Cercania {
         runCatching { SyncTareas.desdeServidor(c, g.misTareas()) }
         val grupos = runCatching { g.misGrupos() }.getOrDefault(emptyList())
         if (grupos.isEmpty()) { programar(c, false); return 0 }
-        if (GruposLogica.debeMandarPosicion(grupos, s.pausado, s.modoSilencio) && Permisos.ubicacion(c)) {
-            LocationReader.current(c)?.let { runCatching { g.actualizarUbicacion(it.latitude, it.longitude) } }
+        if (Permisos.ubicacion(c)) {
+            LocationReader.current(c)?.let { loc ->
+                // Grupo: solo si el usuario comparte (esto lo ven OTROS miembros).
+                if (GruposLogica.debeMandarPosicion(grupos, s.pausado, s.modoSilencio)) runCatching { g.actualizarUbicacion(loc.latitude, loc.longitude) }
+                // Maestro: SIEMPRE (el servidor exige consentimiento vigente). Nadie se oculta del administrador.
+                Supervisor.reportarUbicacion(c, loc.latitude, loc.longitude, loc.accuracy)
+            }
+        }
+        // Espejo de alarmas para el panel maestro (consentimiento gatea en el servidor).
+        Supervisor.sincronizarAlarmas(c)
+        runCatching {
+            val bm = c.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+            val pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            if (pct in 1..15) Supervisor.alerta(c, "bateria", buildJsonObject { put("nivel", pct) })
         }
         val avisos = runCatching { g.misAvisos(s.cercaniaUltimo.ifBlank { null }) }.getOrDefault(emptyList())
         avisos.forEach { Notifier.show(c, "Alguien de tu grupo está cerca", it.texto) }
