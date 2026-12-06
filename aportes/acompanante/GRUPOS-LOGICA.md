@@ -1,7 +1,7 @@
 # Grupos v3: tareas compartidas, gestión del grupo, visibilidad y cercanía
 
-Versión 1.6.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
-Implementación: `supabase/acompanante_v3_grupos.sql`, después `supabase/acompanante_v3_1_sitio_tarea.sql` y `supabase/acompanante_v3_2_alta_invitacion.sql` (requieren `acompanante_v2.sql` ya aplicado; idempotentes; solo esquema `acompanante`; no programan nada ni habilitan extensiones). v3.1 y v3.2 no modifican el fichero de v3_grupos.
+Versión 1.7.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
+Implementación: `supabase/acompanante_v3_grupos.sql`, después `supabase/acompanante_v3_1_sitio_tarea.sql`, `supabase/acompanante_v3_2_alta_invitacion.sql` y `supabase/acompanante_v3_3_admin.sql` (requieren `acompanante_v2.sql` ya aplicado; idempotentes; solo esquema `acompanante`; no programan nada ni habilitan extensiones). v3.1, v3.2 y v3.3 no modifican el fichero de v3_grupos.
 Orden y marcha atrás: `supabase/LEEME-ORDEN.md` y `supabase/acompanante_v3_grupos_rollback.sql` (devuelve el esquema al estado de v2).
 Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (131 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos). El cambio de sitio y el origen: `supabase/tests/sitio_tarea_v3_1_pruebas.sql` y `supabase/tests/sitio_tarea_v3_1_estructura.sql`. Orden local: v2 → v3_grupos → v3_1 dos veces; rollback de v3_1 (vuelve la `crear_tarea` de 5 parámetros) y otra vez v3_1.
 Independiente del chat (`acompanante_v3_chat.sql`): se pueden aplicar en cualquier orden. v3_grupos va siempre después de v2.
@@ -140,6 +140,27 @@ Lo hace el trigger `miembros_al_salir` (AFTER DELETE en `miembros`), así que va
 
 **Fuera de alcance por ahora:** el aviso solo implica a quien creó la tarea y a quien está asignada. Una compartida de un tercero no avisa cuando otros dos están cerca. No se cambia esa lógica.
 
+## 5b. Administrador general (v3.3)
+
+Fichero `supabase/acompanante_v3_3_admin.sql`. No cambia el alta: se sigue mandando `app` y `codigo_familia`.
+
+La semilla mete en `superadmins` al perfil cuyo `usuario` es `sebascv93`. No hay un uuid en el repo. Si ese perfil aún no existe, el SQL no falla; cuando exista, se vuelve a ejecutar (el insert no duplica).
+
+`perfiles.activo` nace en `true`. La app no puede hacerle UPDATE. Solo el administrador general, con `admin_set_activo`. Una cuenta inactiva recibe `cuenta desactivada` en las RPC de usuario (también `mis_funciones`). Un SELECT directo no da error: las políticas no devuelven filas. Quien no tiene perfil de Acompañante (la otra app) no entra en esta lógica.
+
+| RPC | Quién | Qué hace |
+|---|---|---|
+| `es_superadmin() returns boolean` | cualquiera | si quien llama es administrador general |
+| `admin_rotar_codigo_familia() returns text` | superadmin | código `XXXX-XXXX` (sin I, O, 0, 1). Guarda solo el hash, el mismo que el alta. Se enseña una vez |
+| `admin_usuarios() returns table(id, usuario, nombre, activo, creado, ultimo_acceso, grupos text[])` | superadmin | solo perfiles de Acompañante. `ultimo_acceso` es `auth.users.last_sign_in_at`. No lista la otra app |
+| `admin_set_activo(p_usuario uuid, p_activo boolean) returns void` | superadmin | no toca `auth.users` ni `banned_until`. No a uno mismo (`no puedes desactivarte`) ni al último superadmin activo (`no puedes desactivar al último administrador`). Sin perfil: `usuario no válido` |
+| `admin_reset_password(p_usuario uuid) returns text` | superadmin | temporal en hex (36). `encrypted_password` queda en bcrypt coste 10, que GoTrue acepta. Pone `raw_user_meta_data.debe_cambiar_password = true`. No guarda la temporal. No invalida el JWT ya abierto: la app tiene que mirar ese flag |
+| `admin_set_funcion(p_clave text, p_usuario uuid, p_activa boolean) returns void` | superadmin | `p_usuario` null = global. Claves: `tareas`, `sitios`, `mapa`, `grupos`, `despertador`, `asistente`, `ubicacion_compartida`, `avisos_cercania`, o `campo.` + 1–40 de `[a-z_]`. Si no: `función no válida` |
+| `admin_funciones(p_usuario uuid) returns jsonb` | superadmin | lo que vería esa persona. `null` = solo lo global |
+| `mis_funciones() returns jsonb` | usuario activo | `{clave: bool}`. La fila del usuario manda sobre la global. Lo que no está puesto vale `true` |
+
+Quien no es superadmin recibe `solo el administrador general` en cualquier `admin_*`. Freno: 30 llamadas por minuto y, además, 5 rotaciones del código por hora (`demasiados intentos`). `auditoria_admin` no guarda el código ni la contraseña.
+
 ## 6. Lo que tiene que hacer la app (resumen para Lumi)
 - Crear tareas **solo** con `crear_tarea`, también al aceptar una propuesta del chat (`p_origen => 'chat'`). Sin ese argumento el origen es `'app'`. No hay `INSERT` directo.
 - Listar con `mis_tareas()` (o `tareas_visibles`). En una compartida, `sitio_id` y `sitio_nombre` son null, y `completada_por_nombre` dice quién la cerró para todos.
@@ -151,6 +172,8 @@ Lo hace el trigger `miembros_al_salir` (AFTER DELETE en `miembros`), así que va
 - **Alta:** se sigue mandando `raw_user_meta_data.app = 'acompanante'` y `codigo_familia`. Ese campo vale el código de familia **o** una clave de grupo vigente (`rotar_clave`, tipo `DRQ2-ZF5E`). No hay un campo nuevo. Si es clave de grupo, la persona entra como `miembro` y se gasta un uso. Si el código no vale (no existe, caducó, sin usos o el grupo se borró) el error es siempre `codigo de familia no valido`. Las altas de otras apps (sin `app=acompanante`) no cambian. Quien ya entró así puede llamar a `unirse_grupo` con la misma clave: no se duplica ni gasta otro uso, y `mis_grupos` ya lo muestra.
 - **Clave: la app usa `rotar_clave` por defecto**, no `regenerar_clave`. `rotar_clave` da una clave de 24–72 h y N usos, que hay que enseñar en ese momento porque no se vuelve a leer. `regenerar_clave` solo si se quiere a propósito una clave fija, sin caducidad. `crear_grupo` sigue entregando la primera clave (fija) al crear el grupo. `mis_grupos` dice al admin cuándo caduca y cuántos usos quedan (`null` = clave fija). `unirse_grupo` no cambia de firma.
 - Privacidad: `fijar_visibilidad`. Errores: texto de la excepción en `message` de PostgREST.
+- Al entrar, `mis_funciones()` dice qué enseñar. Si una RPC responde `cuenta desactivada`, no reintentar: la cuenta está apagada.
+- El administrador general usa las RPC `admin_*` de la tabla de arriba. El código de familia nuevo se enseña en el momento, igual que una clave de grupo. Tras `admin_reset_password`, pedir el cambio si `debe_cambiar_password` es true.
 
 ## 7. Cómo se ha probado
 PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.claim.sub` o `request.jwt.claims`, roles `anon` / `authenticated` / `service_role`, `pg_net` simulado). Orden: v2 → v3_grupos → v3_grupos otra vez → 131/131 y el catálogo → rollback (vuelve a v2, con el `GRANT INSERT` y `tareas_crear`, y se puede ejecutar otra vez) → v3_grupos otra vez → 131/131 y el catálogo. Quedan cubiertos el `INSERT` directo denegado, `sitio_id` null en una compartida y la invitación de 8 días. Nada se ha ejecutado contra el Supabase real.
@@ -180,4 +203,5 @@ PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.
 - La app marca hecha con `completar_tarea(p_tarea uuid)` y reabre una hecha con `reabrir_tarea(p_tarea uuid)`. No usa un PATCH de `estado`.
 - `crear_tarea` en v3.1 tiene un sexto argumento `p_origen` (`app` o `chat`, por defecto `app`). Solo hay una firma. El rollback devuelve la de 5 parámetros.
 - El alta (`app=acompanante`) acepta en `codigo_familia` el código global o una clave de grupo vigente. No hay campo nuevo. El resto de apps no pasa por esta lógica.
+- v3.3 añade el administrador general, `perfiles.activo` y `mis_funciones()`. Una cuenta con `activo = false` no puede llamar RPC de usuario ni leer las tablas por RLS. El alta no cambia.
 - `authenticated` no puede cambiar `duenyo` ni reabrir una tarea cancelada si no es el dueño.
