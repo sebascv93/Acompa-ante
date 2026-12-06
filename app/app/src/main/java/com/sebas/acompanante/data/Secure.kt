@@ -144,6 +144,10 @@ var huellaActivada: Boolean
     /** v2: sesión de Supabase Auth (cifrada). */
     var sbAccess: String get() = s.getString("sbAcc", "") ?: ""; set(v) = s.edit().putString("sbAcc", v).apply()
     var sbRefresh: String get() = s.getString("sbRef", "") ?: ""; set(v) = s.edit().putString("sbRef", v).apply()
+    /** PR5: el administrador general restableció la contraseña; hay que cambiarla antes de usar la app. */
+    var debeCambiarPassword: Boolean get() = s.getBoolean("debePass", false); set(v) = s.edit().putBoolean("debePass", v).apply()
+    /** PR5: último valor conocido de es_superadmin() para esta cuenta (evita que la pestaña Admin parpadee o desaparezca sin red). */
+    var esSuperadminCache: Boolean get() = s.getBoolean("esSuper", false); set(v) = s.edit().putBoolean("esSuper", v).apply()
     var sbExpira: Long get() = s.getLong("sbExp", 0); set(v) = s.edit().putLong("sbExp", v).apply()
 
     /** v3: asistente de Tareas. Demo = respuestas simuladas en el móvil, sin servidor. */

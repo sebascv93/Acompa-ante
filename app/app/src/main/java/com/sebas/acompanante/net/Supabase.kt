@@ -22,6 +22,11 @@ object Supabase {
     /** [pg]: código de PostgREST/PostgreSQL si lo hay (p. ej. PGRST202 = la función no existe en el servidor). */
     class SbError(val code: Int, msg: String, val pg: String = "") : Exception(msg)
 
+    const val CUENTA_DESACTIVADA = "Tu cuenta está desactivada. Habla con el administrador."
+    /** La app lo fija al arrancar (Sesion.cuentaDesactivada): cierra la sesión local y avisa en la pantalla de acceso. */
+    @Volatile var alDesactivar: (() -> Unit)? = null
+    fun esDesactivada(e: Throwable) = e is SbError && e.message == CUENTA_DESACTIVADA
+
     fun correo(usuario: String) = usuario.trim().lowercase() + "@" + DOMINIO
 
     private fun req(method: String, ruta: String, body: JsonElement?, bearer: String?, perfil: String? = null, prefer: String? = null): JsonElement {
@@ -41,7 +46,12 @@ object Supabase {
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val el = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: JsonNull
-            if (code !in 200..299) throw SbError(code, mensaje(el, code), ((el as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull ?: "")
+            if (code !in 200..299) {
+                val msg = mensaje(el, code)
+                // Cuenta desactivada por el administrador general: cualquier llamada lo avisa y la app cierra la sesión (un único sitio para todo).
+                if (msg == CUENTA_DESACTIVADA) alDesactivar?.invoke()
+                throw SbError(code, msg, ((el as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull ?: "")
+            }
             return el
         } catch (e: java.io.IOException) {
             throw SbError(-1, "Sin conexión con el servidor")
@@ -56,11 +66,19 @@ object Supabase {
                 "El código de familia o la invitación no es válido, ha caducado o ya no le quedan usos."
             m.contains("Database error saving new user", true) ->
                 "No se ha podido crear la cuenta. Revisa el código de familia o la invitación: puede haber caducado o no quedarle usos."
+            m.contains("cuenta desactivada", true) -> CUENTA_DESACTIVADA
             m.contains("already registered", true) || m.contains("already been registered", true) -> "Ese usuario ya existe."
             m.contains("Invalid login", true) -> "Usuario o contraseña incorrectos."
+            m.contains("different from the old", true) -> "La contraseña nueva tiene que ser distinta de la actual."
             m.contains("Password should", true) -> "La contraseña debe tener al menos 6 caracteres."
             m.contains("clave no válida", true) -> "La clave del grupo no es válida."
             m.contains("demasiados intentos", true) -> "Demasiados intentos. Espera unos minutos."
+            // v3.3 (administrador general)
+            m.contains("solo el administrador general", true) -> "Solo el administrador general puede hacer eso."
+            m.contains("función no válida", true) || m.contains("funcion no valida", true) -> "Esa función no existe en el servidor."
+            m.contains("último administrador", true) || m.contains("ultimo administrador", true) -> "No se puede desactivar al último administrador general."
+            m.contains("desactivarte", true) -> "No puedes desactivar tu propia cuenta."
+            m.contains("usuario no válido", true) -> "Ese usuario ya no existe o no tiene cuenta de Acompañante."
             m.contains("solo el administrador", true) -> "Solo el administrador del grupo puede hacer eso."
             m.contains("no existe ese usuario", true) -> "No existe ningún usuario con ese nombre."
             // cambiar_sitio_tarea (v3.1)
@@ -86,7 +104,7 @@ object Supabase {
         }
     }
 
-    data class SesionSb(val access: String, val refresh: String, val userId: String, val expira: Long)
+    data class SesionSb(val access: String, val refresh: String, val userId: String, val expira: Long, val debeCambiarPassword: Boolean = false)
 
     private fun sesionDe(el: JsonElement): SesionSb {
         val o = el as? JsonObject ?: throw SbError(-2, "Respuesta no válida del servidor")
@@ -94,7 +112,8 @@ object Supabase {
         val acc = (o["access_token"] as? JsonPrimitive)?.contentOrNull
             ?: throw SbError(-2, "La cuenta se ha creado pero falta confirmarla. Pide al administrador de la familia que la active. Si usaste una invitación, entrarás en su grupo al confirmarla.")
         return SesionSb(acc, o["refresh_token"]?.jsonPrimitive?.contentOrNull ?: "",
-            u?.get("id")?.jsonPrimitive?.contentOrNull ?: "", System.currentTimeMillis() + ((o["expires_in"] as? JsonPrimitive)?.longOrNull ?: 3600) * 1000)
+            u?.get("id")?.jsonPrimitive?.contentOrNull ?: "", System.currentTimeMillis() + ((o["expires_in"] as? JsonPrimitive)?.longOrNull ?: 3600) * 1000,
+            com.sebas.acompanante.logic.AdminLogica.debeCambiarPassword(u))
     }
 
     fun registro(usuario: String, password: String, codigoFamilia: String, nombre: String): SesionSb =
@@ -108,6 +127,11 @@ object Supabase {
 
     fun refrescar(refresh: String): SesionSb =
         sesionDe(req("POST", "/auth/v1/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", refresh) }, null))
+
+    /** Cambio de contraseña propio (Auth PUT /auth/v1/user); borra la marca debe_cambiar_password de la metadata. */
+    fun cambiarPassword(s: Settings, nueva: String) {
+        req("PUT", "/auth/v1/user", buildJsonObject { put("password", nueva); putJsonObject("data") { put("debe_cambiar_password", false) } }, tokenValido(s))
+    }
 
     fun salir(access: String) { runCatching { req("POST", "/auth/v1/logout", buildJsonObject { }, access) } }
 
