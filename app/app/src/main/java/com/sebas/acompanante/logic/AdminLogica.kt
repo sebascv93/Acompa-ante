@@ -80,11 +80,17 @@ object AdminLogica {
     /** Texto del código o de la contraseña temporal (RPC que devuelve text). */
     fun textoSecreto(el: JsonElement): String? = (el as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** user_metadata.debe_cambiar_password de la respuesta de Auth (admite true o «true»). */
-    fun debeCambiarPassword(user: JsonObject?): Boolean {
-        val meta = user?.get("user_metadata") as? JsonObject ?: return false
-        return meta["debe_cambiar_password"]?.let(::booleano) == true
+    /**
+     * user_metadata.debe_cambiar_password. null si el usuario o la clave no vienen
+     * (no se puede afirmar ni que sí ni que no). Admite true o «true».
+     */
+    fun marcaDebeCambiarPassword(user: JsonObject?): Boolean? {
+        val meta = user?.get("user_metadata") as? JsonObject ?: return null
+        return meta["debe_cambiar_password"]?.let(::booleano)
     }
+
+    /** Como [marcaDebeCambiarPassword], pero lo que no viene se toma como no. */
+    fun debeCambiarPassword(user: JsonObject?) = marcaDebeCambiarPassword(user) == true
 
     /**
      * El código de familia se reutiliza en todas las cuentas nuevas hasta que se genera otro.

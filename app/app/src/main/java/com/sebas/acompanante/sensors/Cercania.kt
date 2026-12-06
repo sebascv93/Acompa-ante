@@ -29,10 +29,14 @@ object Cercania {
     /** Una vuelta (también desde «Comprobar ahora»). Devuelve cuántos avisos nuevos hubo. */
     suspend fun vuelta(c: Context): Int {
         val s = Settings(c)
-        if (s.sbAccess.isBlank() || s.asistenteDemo) return 0
+        // Sin sesión usable (contraseña pendiente, demo o sin token) no se sincroniza ni se avisa.
+        // Si la cuenta fue desactivada o el servidor cerró la sesión (v3.6), tampoco se sigue.
+        if (!com.sebas.acompanante.net.Supabase.vigilarCuenta(s, forzar = true)) return 0
         val g = GruposSupabase(s)
         runCatching { SyncTareas.desdeServidor(c, g.misTareas()) }
+        if (s.sbAccess.isBlank()) return 0
         val grupos = runCatching { g.misGrupos() }.getOrDefault(emptyList())
+        if (s.sbAccess.isBlank()) return 0
         if (grupos.isEmpty()) { programar(c, false); return 0 }
         if (Permisos.ubicacion(c)) {
             LocationReader.current(c)?.let { loc ->

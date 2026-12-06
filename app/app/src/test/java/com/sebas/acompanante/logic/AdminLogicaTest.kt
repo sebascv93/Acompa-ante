@@ -57,6 +57,10 @@ class AdminLogicaTest {
         assertFalse(AdminLogica.debeCambiarPassword(j("""{"user_metadata":{"debe_cambiar_password":false}}""").jsonObject))
         assertFalse(AdminLogica.debeCambiarPassword(j("""{"user_metadata":{}}""").jsonObject))
         assertFalse(AdminLogica.debeCambiarPassword(null))
+        assertEquals(true, AdminLogica.marcaDebeCambiarPassword(j("""{"user_metadata":{"debe_cambiar_password":"true"}}""").jsonObject))
+        assertEquals(false, AdminLogica.marcaDebeCambiarPassword(j("""{"user_metadata":{"debe_cambiar_password":false}}""").jsonObject))
+        assertNull(AdminLogica.marcaDebeCambiarPassword(j("""{"user_metadata":{}}""").jsonObject))
+        assertNull(AdminLogica.marcaDebeCambiarPassword(null))
     }
     @Test fun resumenDeAcceso() {
         val ahora = Instant.parse("2026-12-06T10:00:00Z")

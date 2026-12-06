@@ -118,7 +118,7 @@ fun PantallaAcceso() {
                 else Supabase.login(u, pass).let { sb ->
                     // Nombre del perfil (si falla la red, se usa el usuario)
                     val tmp = Settings(c); tmp.sbAccess = sb.access; tmp.sbRefresh = sb.refresh; tmp.sbExpira = sb.expira; tmp.cuentaId = sb.userId
-                    sb to (runCatching { Supabase.miPerfil(tmp)?.second }.onFailure { if (Supabase.esDesactivada(it)) throw it }.getOrNull() ?: u)
+                    sb to (runCatching { Supabase.miPerfil(tmp)?.second }.onFailure { if (Supabase.esFinDeSesion(it)) throw it }.getOrNull() ?: u)
                 }
             } }
             ocupado = false
