@@ -64,9 +64,11 @@ object Supabase {
     data class SesionSb(val access: String, val refresh: String, val userId: String, val expira: Long)
 
     private fun sesionDe(el: JsonElement): SesionSb {
-        val o = el.jsonObject
+        val o = el as? JsonObject ?: throw SbError(-2, "Respuesta no válida del servidor")
         val u = o["user"] as? JsonObject
-        return SesionSb(o["access_token"]!!.jsonPrimitive.content, o["refresh_token"]?.jsonPrimitive?.contentOrNull ?: "",
+        val acc = (o["access_token"] as? JsonPrimitive)?.contentOrNull
+            ?: throw SbError(-2, "La cuenta se ha creado pero falta confirmarla. Pide al administrador de la familia que la active.")
+        return SesionSb(acc, o["refresh_token"]?.jsonPrimitive?.contentOrNull ?: "",
             u?.get("id")?.jsonPrimitive?.contentOrNull ?: "", System.currentTimeMillis() + ((o["expires_in"] as? JsonPrimitive)?.longOrNull ?: 3600) * 1000)
     }
 

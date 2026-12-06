@@ -15,6 +15,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifier.ensureChannels(this)
+        com.sebas.acompanante.ui.Aspecto.cargar(this)
+        com.sebas.acompanante.data.Sesion.alArrancar(this)
         val f = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(com.sebas.acompanante.widget.WidgetVisibilidadReceiver(), f, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(com.sebas.acompanante.widget.WidgetVisibilidadReceiver(), f)
