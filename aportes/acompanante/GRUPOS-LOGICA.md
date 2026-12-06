@@ -1,7 +1,7 @@
 # Grupos v3: tareas compartidas, gestión del grupo, visibilidad y cercanía
 
-Versión 1.5.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
-Implementación: `supabase/acompanante_v3_grupos.sql` y, después, `supabase/acompanante_v3_1_sitio_tarea.sql` (requieren `acompanante_v2.sql` ya aplicado; idempotentes; solo esquema `acompanante`; no programan nada ni habilitan extensiones). `v3_1` no modifica el fichero de v3_grupos.
+Versión 1.6.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
+Implementación: `supabase/acompanante_v3_grupos.sql`, después `supabase/acompanante_v3_1_sitio_tarea.sql` y `supabase/acompanante_v3_2_alta_invitacion.sql` (requieren `acompanante_v2.sql` ya aplicado; idempotentes; solo esquema `acompanante`; no programan nada ni habilitan extensiones). v3.1 y v3.2 no modifican el fichero de v3_grupos.
 Orden y marcha atrás: `supabase/LEEME-ORDEN.md` y `supabase/acompanante_v3_grupos_rollback.sql` (devuelve el esquema al estado de v2).
 Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (131 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos). El cambio de sitio y el origen: `supabase/tests/sitio_tarea_v3_1_pruebas.sql` y `supabase/tests/sitio_tarea_v3_1_estructura.sql`. Orden local: v2 → v3_grupos → v3_1 dos veces; rollback de v3_1 (vuelve la `crear_tarea` de 5 parámetros) y otra vez v3_1.
 Independiente del chat (`acompanante_v3_chat.sql`): se pueden aplicar en cualquier orden. v3_grupos va siempre después de v2.
@@ -148,6 +148,7 @@ Lo hace el trigger `miembros_al_salir` (AFTER DELETE en `miembros`), así que va
 - No intentar cambiar `duenyo`. No reabrir una cancelada si no eres el dueño.
 - Grupo: `salir_grupo`, `transferir_admin`, `borrar_grupo`, `quitar_miembro`. Si el error nombra `transferir_admin` o `borrar_grupo`, ofrecer esa acción. El último miembro no sale: borra el grupo.
 - `anadir_miembro` solo invita, y la invitación caduca a los 7 días (`invitación caducada` si se acepta tarde; `mis_invitaciones` no la enseña). Mostrar `mis_invitaciones()`, y `aceptar_invitacion` / `rechazar_invitacion`.
+- **Alta:** se sigue mandando `raw_user_meta_data.app = 'acompanante'` y `codigo_familia`. Ese campo vale el código de familia **o** una clave de grupo vigente (`rotar_clave`, tipo `DRQ2-ZF5E`). No hay un campo nuevo. Si es clave de grupo, la persona entra como `miembro` y se gasta un uso. Si el código no vale (no existe, caducó, sin usos o el grupo se borró) el error es siempre `codigo de familia no valido`. Las altas de otras apps (sin `app=acompanante`) no cambian. Quien ya entró así puede llamar a `unirse_grupo` con la misma clave: no se duplica ni gasta otro uso, y `mis_grupos` ya lo muestra.
 - **Clave: la app usa `rotar_clave` por defecto**, no `regenerar_clave`. `rotar_clave` da una clave de 24–72 h y N usos, que hay que enseñar en ese momento porque no se vuelve a leer. `regenerar_clave` solo si se quiere a propósito una clave fija, sin caducidad. `crear_grupo` sigue entregando la primera clave (fija) al crear el grupo. `mis_grupos` dice al admin cuándo caduca y cuántos usos quedan (`null` = clave fija). `unirse_grupo` no cambia de firma.
 - Privacidad: `fijar_visibilidad`. Errores: texto de la excepción en `message` de PostgREST.
 
@@ -178,4 +179,5 @@ PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.
 - La app cambia el sitio de una tarea con `cambiar_sitio_tarea`, no con un PATCH de `sitio_id`.
 - La app marca hecha con `completar_tarea(p_tarea uuid)` y reabre una hecha con `reabrir_tarea(p_tarea uuid)`. No usa un PATCH de `estado`.
 - `crear_tarea` en v3.1 tiene un sexto argumento `p_origen` (`app` o `chat`, por defecto `app`). Solo hay una firma. El rollback devuelve la de 5 parámetros.
+- El alta (`app=acompanante`) acepta en `codigo_familia` el código global o una clave de grupo vigente. No hay campo nuevo. El resto de apps no pasa por esta lógica.
 - `authenticated` no puede cambiar `duenyo` ni reabrir una tarea cancelada si no es el dueño.
