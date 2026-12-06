@@ -98,7 +98,7 @@ fun Inicio() {
         item { Seccion("Pendiente") }
         val pend = tareas.filter { it.pendiente }
         item { Tarjeta { if (pend.isEmpty()) Text("Nada pendiente") else pend.take(5).forEach { Text("• " + it.texto) } } }
-        item { Text("Las tareas se piden en el chat de Acompañante (app Grok Bot); aquí solo se consultan.", color = Pal.suave, modifier = Modifier.padding(top = 4.dp)) }
+        item { Text("Apunta tareas nuevas en la pestaña Tareas, con el asistente o a mano.", color = Pal.suave, modifier = Modifier.padding(top = 4.dp)) }
         s.parking()?.let { (la, lo, ts) ->
             item { Seccion("Dónde aparqué") }
             item { Tarjeta {
@@ -127,47 +127,6 @@ fun Inicio() {
 }
 
 @Composable
-fun Sitios() {
-    val c = LocalContext.current; val st = remember { Settings(c) }
-    val sitios by remember { AppDb.get(c).places().observe(cuentaActual(c)) }.collectAsState(emptyList())
-    val tareas by remember { AppDb.get(c).tasks().observe(cuentaActual(c)) }.collectAsState(emptyList())
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item { Titulo("Sitios") }
-        if (sitios.isEmpty()) item { Text("Aún no hay sitios. Pídele a Acompañante en su chat que los apunte.", color = Pal.suave) }
-        items(sitios) { p -> val n = tareas.count { it.idSitio == p.id && it.pendiente }
-            Tarjeta { Text(p.nombre, fontWeight = FontWeight.Medium)
-                Text(listOfNotNull(p.persona.takeIf { it.isNotBlank() }, p.tipo.takeIf { it != "otro" }, if (n > 0) "$n tareas" else "sin tareas", "radio ${p.radioM} m").joinToString(" · "), color = Pal.suave)
-                var par by remember(p.id) { mutableStateOf(p.id in st.parejaSitios) }
-                Interruptor("Avisar a mi pareja al llegar", par) { par = it; st.parejaSitios = if (it) st.parejaSitios + p.id else st.parejaSitios - p.id }
-                var dw by remember(p.id) { mutableIntStateOf(st.dwellMin(p.id)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Permanencia: " + if (dw == 0) "desactivada" else "$dw min", Modifier.weight(1f))
-                    OutlinedButton({ dw = (dw - 1).coerceAtLeast(0); st.setDwellMin(p.id, dw) }) { Text("−") }
-                    OutlinedButton({ dw = (dw + 1).coerceAtMost(30); st.setDwellMin(p.id, dw) }) { Text("+") }
-                } } }
-    }
-}
-
-@Composable
-fun Tareas() {
-    val c = LocalContext.current; val scope = rememberCoroutineScope()
-    val tareas by remember { AppDb.get(c).tasks().observe(cuentaActual(c)) }.collectAsState(emptyList())
-    val listas by remember { AppDb.get(c).lists().observe() }.collectAsState(emptyList())
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item { Titulo("Tareas") }
-        item { Text("Solo consulta. Las tareas se piden en el chat de Acompañante.", color = Pal.suave) }
-        items(tareas) { Tarjeta { Text(it.texto); Text(it.estado, color = if (it.pendiente) Pal.aviso else Pal.ok) } }
-        if (listas.isNotEmpty()) item { Seccion("Listas fijas") }
-        items(listas) { l -> val its = Listas.itemsDeJson(l.itemsJson)
-            Tarjeta { Text(l.titulo, fontWeight = FontWeight.Medium)
-                its.forEach { it2 -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(it2.hecho, { v -> scope.launch(Dispatchers.IO) { // marca local: persiste entre snapshots
-                        AppDb.get(c).lists().insertAll(listOf(l.copy(itemsJson = Listas.aJson(its.map { x -> if (x.id == it2.id) x.copy(hecho = v) else x })))) } })
-                    Text(it2.texto) } } } }
-    }
-}
-
-@Composable
 fun Ajustes() {
     val c = LocalContext.current; val s = remember { Settings(c) }; val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }; tick.let { }
@@ -181,6 +140,14 @@ fun Ajustes() {
         item { Tarjeta { TarjetaCuenta() } }
         item { Seccion("Aspecto") }
         item { Tarjeta { TarjetaAspecto() } }
+        item { Seccion("Asistente") }
+        item { Tarjeta {
+            var d by remember { mutableStateOf(s.asistenteDemo) }
+            Interruptor("Modo demostración (respuestas en el móvil, sin servidor)", d) { d = it; s.asistenteDemo = it }
+            Text("Útil mientras el chat del bot no esté aplicado en Supabase. Las respuestas no salen del móvil.", color = Pal.suave)
+        } }
+        item { Seccion("Batería") }
+        item { GuiaBateria("Para sitios, cercanía y alarmas, la app no debe dormir. En Samsung sácala de «Aplicaciones en suspensión» y «en suspensión profunda».", forzarVisible = true) }
         item { Seccion("Permisos") }
         item { Tarjeta {
             fun fila(t: String, ok: Boolean) = t to ok
@@ -195,8 +162,7 @@ fun Ajustes() {
             if (Build.VERSION.SDK_INT >= 29 && Permisos.ubicacion(c) && !Permisos.segundoPlano(c))
                 OutlinedButton({ bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) { Text("Permitir siempre") }
             if (!Permisos.microfono(c)) OutlinedButton({ permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }) { Text("Permitir micrófono") }
-            if (!Permisos.sinOptimizacionBateria(c)) { Text("Si tu móvil cierra la app, quita la optimización de batería. No usamos GPS continuo.", color = Pal.aviso)
-                OutlinedButton({ c.startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text("Quitar optimización") } }
+            if (!Permisos.sinOptimizacionBateria(c)) Text("Si tu móvil cierra la app, quita la optimización de batería. No usamos GPS continuo. Más abajo, en «Batería», tienes los pasos (Samsung).", color = Pal.aviso)
         } }
         item { Seccion("Canal con el bot") }
         item { Tarjeta {

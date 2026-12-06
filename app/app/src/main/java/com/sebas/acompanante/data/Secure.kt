@@ -143,6 +143,13 @@ var huellaActivada: Boolean
     var sbAccess: String get() = s.getString("sbAcc", "") ?: ""; set(v) = s.edit().putString("sbAcc", v).apply()
     var sbRefresh: String get() = s.getString("sbRef", "") ?: ""; set(v) = s.edit().putString("sbRef", v).apply()
     var sbExpira: Long get() = s.getLong("sbExp", 0); set(v) = s.edit().putLong("sbExp", v).apply()
+
+    /** v3: asistente de Tareas. Demo = respuestas simuladas en el móvil, sin servidor. */
+    var asistenteDemo: Boolean get() = plain.getBoolean("asisDemo", false); set(v) = plain.edit().putBoolean("asisDemo", v).apply()
+    var chatUltimo: String get() = s.getString("chatUlt", "") ?: ""; set(v) = s.edit().putString("chatUlt", v).apply()
+    var chatUltimoTexto: String get() = s.getString("chatUltTxt", "") ?: ""; set(v) = s.edit().putString("chatUltTxt", v).apply()
+    /** v3: la guía de batería de Samsung ya se mostró y el usuario dijo «Hecho». */
+    var guiaBateriaHecha: Boolean get() = plain.getBoolean("guiaBat", false); set(v) = plain.edit().putBoolean("guiaBat", v).apply()
 }
 
 /** Cuenta con sesión abierta en este móvil (para separar tareas y sitios de cada miembro de la familia). */

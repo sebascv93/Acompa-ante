@@ -21,6 +21,8 @@ android {
     // Supabase compartido «Hablamos» (jmsibppfxgotrokgeorm), esquema «acompanante». La clave publicable es PÚBLICA por diseño (RLS protege los datos).
     defaultConfig {
         buildConfigField("String", "SUPABASE_URL", "\"https://jmsibppfxgotrokgeorm.supabase.co\"")
+        // Chat «Asistente» por Supabase (PR #1 del bot). false hasta que Sebas apruebe y se aplique la migración v3 del chat.
+        buildConfigField("boolean", "ASISTENTE_SERVIDOR", (project.findProperty("asistenteServidor") ?: "false").toString())
         buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_0miMq1N3bHRIZBWjs2ZLQw_mPUDjTsQ\"")
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
