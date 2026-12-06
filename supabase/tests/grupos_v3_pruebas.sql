@@ -83,9 +83,10 @@ select pg_temp.ok(not has_table_privilege('authenticated', 'acompanante.ubicacio
   and not exists (select 1 from pg_policy where polrelid = 'acompanante.tareas_freno'::regclass)
   and not exists (select 1 from pg_policy where polrelid = 'acompanante.invitaciones'::regclass),
   '1.7 posiciones, freno e invitaciones sin acceso ni políticas para authenticated');
-select pg_temp.ok((select pg_get_expr(p.polwithcheck, p.polrelid) ~ 'sitio_id' and pg_get_expr(p.polwithcheck, p.polrelid) ~ 'es_miembro\(grupo_id\)'
-  from pg_policy p where p.polrelid = 'acompanante.tareas'::regclass and p.polname = 'tareas_crear'),
-  '1.8 tareas_crear exige sitio propio y ser miembro del grupo');
+select pg_temp.ok(not has_table_privilege('authenticated', 'acompanante.tareas', 'insert')
+  and not exists (select 1 from pg_policy where polrelid = 'acompanante.tareas'::regclass and polname = 'tareas_crear')
+  and not has_column_privilege('authenticated', 'acompanante.tareas', 'sitio_id', 'select'),
+  '1.8 authenticated no inserta tareas ni lee la columna sitio_id');
 
 -- ---------- 2. grupos de prueba ----------
 select pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
@@ -120,13 +121,10 @@ select pg_temp.debe_fallar($q$select acompanante.crear_tarea('x', null, '1b1b1b1
 select pg_temp.debe_fallar($q$select acompanante.crear_tarea('x', null, null, current_setting('p.G2')::uuid, true)$q$, 'no eres miembro', '3.8 grupo ajeno');
 select pg_temp.debe_fallar($q$select acompanante.crear_tarea('   ', null, null, null, false)$q$, 'texto no válido', '3.9 texto vacío');
 select pg_temp.debe_fallar($q$select acompanante.crear_tarea(repeat('a', 501), null, null, null, false)$q$, 'texto no válido', '3.10 texto > 500');
--- vía directa (INSERT de la app) también validada por el trigger
-select pg_temp.debe_fallar($q$insert into acompanante.tareas(duenyo, texto, grupo_id, compartida) values ('1a1a1a1a-0000-4000-8000-00000000001a', 'x', current_setting('p.G2')::uuid, true)$q$,
-  'no eres miembro', '3.11 INSERT directo en grupo ajeno');
-select pg_temp.debe_fallar($q$insert into acompanante.tareas(duenyo, texto, sitio_id) values ('1a1a1a1a-0000-4000-8000-00000000001a', 'x', '6b6b6b6b-0000-4000-8000-00000000006b')$q$,
-  'sitio no válido', '3.12 INSERT directo con sitio ajeno');
-insert into acompanante.tareas(duenyo, texto, sitio_id, origen) values ('1a1a1a1a-0000-4000-8000-00000000001a', 'Desde el chat', '6a6a6a6a-0000-4000-8000-00000000006a', 'chat');
-select pg_temp.ok(exists (select 1 from acompanante.tareas where texto = 'Desde el chat' and origen = 'chat'), '3.13 alta directa normal (flujo del chat) sigue funcionando');
+-- authenticated no inserta: las tareas solo nacen en crear_tarea, así el freno no se salta
+select pg_temp.debe_fallar($q$insert into acompanante.tareas(duenyo, texto, origen) values ('1a1a1a1a-0000-4000-8000-00000000001a', 'Desde el chat', 'chat')$q$,
+  'permission denied|permiso denegado', '3.11 un INSERT directo de authenticated falla');
+select pg_temp.ok(not exists (select 1 from acompanante.tareas where texto = 'Desde el chat'), '3.12 el INSERT directo no dejó ninguna fila');
 select pg_temp.debe_fallar($q$update acompanante.tareas set grupo_id = current_setting('p.G2')::uuid, compartida = true where id = current_setting('p.t_propia')::uuid$q$,
   'no eres miembro', '3.14 el dueño no puede mover su tarea a un grupo ajeno');
 reset role;
@@ -142,8 +140,13 @@ select set_config('p.mt_b', acompanante.mis_tareas()::text, true);
 select pg_temp.ok(exists (select 1 from jsonb_array_elements(current_setting('p.mt_b')::jsonb) e
     where e->>'id' = current_setting('p.t_ab') and e->>'relacion' = 'para_mi' and e->>'asignado_nombre' = 'Beto' and e->>'duenyo_nombre' = 'Ana')
   and exists (select 1 from jsonb_array_elements(current_setting('p.mt_b')::jsonb) e
-    where e->>'id' = current_setting('p.t_g') and e->>'relacion' = 'grupo' and e->>'sitio_nombre' is null and (e->>'compartida')::boolean
-      and e->>'grupo_nombre' = 'Familia prueba'), '4.2 mis_tareas: para_mi y grupo; la compartida no revela el sitio del dueño');
+    where e->>'id' = current_setting('p.t_g') and e->>'relacion' = 'grupo' and e->>'sitio_id' is null and e->>'sitio_nombre' is null
+      and (e->>'compartida')::boolean and e->>'grupo_nombre' = 'Familia prueba'),
+  '4.2 mis_tareas: en una compartida, sitio_id y sitio_nombre son null');
+select pg_temp.ok((select sitio_id is null from acompanante.tareas_visibles where id = current_setting('p.t_g')::uuid),
+  '4.2b la vista de tareas tampoco devuelve sitio_id de una compartida');
+select pg_temp.debe_fallar($q$select sitio_id from acompanante.tareas where id = current_setting('p.t_g')::uuid$q$,
+  'permission denied|permiso denegado', '4.2c authenticated no lee la columna sitio_id');
 select pg_temp.ok(position('lat' in current_setting('p.mt_b')) = 0 and position('pos_' in current_setting('p.mt_b')) = 0, '4.3 mis_tareas sin coordenadas');
 reset role;
 select pg_temp.como('1c1c1c1c-0000-4000-8000-00000000001c');
@@ -156,8 +159,9 @@ reset role;
 select pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
 select pg_temp.ok((select count(*) from jsonb_array_elements(acompanante.mis_tareas()) e where e->>'relacion' = 'mia') >= 4, '4.6 Ana ve sus tareas como «mia»');
 select pg_temp.ok(exists (select 1 from jsonb_array_elements(acompanante.mis_tareas()) e
-  where e->>'id' = current_setting('p.t_g') and e->>'relacion' = 'mia' and e->>'sitio_nombre' = 'Ferretería'),
-  '4.7 la dueña de la compartida sí ve el nombre de su sitio');
+  where e->>'id' = current_setting('p.t_g') and e->>'relacion' = 'mia' and e->>'sitio_nombre' = 'Ferretería'
+    and e->>'sitio_id' = '6a6a6a6a-0000-4000-8000-00000000006a'),
+  '4.7 la dueña de la compartida sí ve el id y el nombre de su sitio');
 reset role;
 
 -- ---------- 5. el asignado (y el grupo) solo cambian el estado ----------
@@ -187,7 +191,7 @@ reset role;
 select pg_temp.ok((select texto like '%escalera%' from acompanante.tareas where id = current_setting('p.t_ab')::uuid), '5.10 el dueño sí edita');
 select pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
 select pg_temp.debe_fallar($q$update acompanante.tareas set duenyo = '1b1b1b1b-0000-4000-8000-00000000001b' where id = current_setting('p.t_ab')::uuid$q$, 'dueño', '5.11 ni el dueño puede cambiar duenyo');
-select pg_temp.debe_fallar($q$insert into acompanante.tareas(duenyo, texto) values ('1b1b1b1b-0000-4000-8000-00000000001b', 'a nombre de Beto')$q$, 'nombre de otro', '5.13 no creas una tarea a nombre de otro');
+select pg_temp.debe_fallar($q$insert into acompanante.tareas(duenyo, texto) values ('1b1b1b1b-0000-4000-8000-00000000001b', 'a nombre de Beto')$q$, 'permission denied|permiso denegado', '5.13 un INSERT directo tampoco crea a nombre de otro');
 reset role;
 select pg_temp.ok((select duenyo = '1a1a1a1a-0000-4000-8000-00000000001a' from acompanante.tareas where id = current_setting('p.t_ab')::uuid), '5.11b el dueño sigue siendo Ana');
 savepoint reabrir;
@@ -465,6 +469,17 @@ select pg_temp.ok(jsonb_array_length(acompanante.mis_invitaciones()) = 0, '13.10
 reset role;
 select pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
 select pg_temp.ok((acompanante.anadir_miembro(current_setting('p.GI')::uuid, 'g_beto')->>'estado') = 'ya es miembro', '13.11 quien ya está no recibe otra invitación');
+select set_config('p.inv8', acompanante.anadir_miembro(current_setting('p.GI')::uuid, 'g_eva')::text, true);
+reset role;
+update acompanante.invitaciones set creado = now() - interval '8 days' where id = (current_setting('p.inv8')::jsonb->>'invitacion')::uuid;
+select pg_temp.como('1e1e1e1e-0000-4000-8000-00000000001e');
+select pg_temp.ok(not exists (select 1 from jsonb_array_elements(acompanante.mis_invitaciones()) e
+    where e->>'id' = current_setting('p.inv8')::jsonb->>'invitacion'), '13.12 mis_invitaciones no muestra una invitación de 8 días');
+select pg_temp.debe_fallar($q$select acompanante.aceptar_invitacion((current_setting('p.inv8')::jsonb->>'invitacion')::uuid)$q$, 'invitación caducada', '13.13 una invitación de 8 días no se acepta');
+reset role;
+select pg_temp.ok(not exists (select 1 from acompanante.miembros where grupo_id = current_setting('p.GI')::uuid and usuario_id = '1e1e1e1e-0000-4000-8000-00000000001e'),
+  '13.14 la invitación caducada no la hizo miembro');
+select pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');
 select acompanante.borrar_grupo(current_setting('p.GI')::uuid);
 reset role;
 
@@ -476,8 +491,8 @@ select acompanante.crear_tarea('La número 60 de esta hora', null, null, null, f
 select pg_temp.debe_fallar($q$select acompanante.crear_tarea('La número 61', null, null, null, false)$q$, '^demasiadas tareas$', '14.1 60 tareas por hora');
 delete from acompanante.tareas where texto = 'La número 60 de esta hora';
 select pg_temp.debe_fallar($q$select acompanante.crear_tarea('Otra tras borrar', null, null, null, false)$q$, '^demasiadas tareas$', '14.2 borrar la tarea no reinicia el freno');
-insert into acompanante.tareas(duenyo, texto, origen) values ('1a1a1a1a-0000-4000-8000-00000000001a', 'Chat con el freno lleno', 'chat');
-select pg_temp.ok(exists (select 1 from acompanante.tareas where texto = 'Chat con el freno lleno'), '14.3 el INSERT del chat no usa el freno de crear_tarea');
+select pg_temp.debe_fallar($q$insert into acompanante.tareas(duenyo, texto, origen) values ('1a1a1a1a-0000-4000-8000-00000000001a', 'Chat con el freno lleno', 'chat')$q$,
+  'permission denied|permiso denegado', '14.3 ni con el freno lleno se puede insertar al margen de crear_tarea');
 select pg_temp.debe_fallar($q$select * from acompanante.tareas_freno$q$, 'permission denied|permiso denegado', '14.4 authenticated no lee el freno');
 reset role;
 select pg_temp.como('1a1a1a1a-0000-4000-8000-00000000001a');

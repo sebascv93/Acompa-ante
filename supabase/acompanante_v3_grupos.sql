@@ -9,7 +9,8 @@
 --   * función acompanante.unirse_grupo(text)                                        (misma firma; caducidad, usos y el freno de v2)
 --   * función acompanante.anadir_miembro(uuid, text)                                (misma firma; crea una invitación, no mete al miembro)
 --   * función acompanante.regenerar_clave(uuid)                                     (misma firma; clave fija: borra caducidad y usos)
---   * políticas tareas_ver, tareas_editar y tareas_crear                            (compartidas, sitio propio y grupo propio)
+--   * políticas tareas_ver y tareas_editar                                          (añaden las compartidas)
+--   * se quita el INSERT de authenticated y la política tareas_crear: solo crea crear_tarea
 -- Si alguna vez se vuelve a ejecutar acompanante_v2.sql, hay que volver a ejecutar este fichero después.
 -- Para volver al estado de v2: supabase/acompanante_v3_grupos_rollback.sql. Orden: supabase/LEEME-ORDEN.md.
 --
@@ -253,14 +254,30 @@ drop policy if exists tareas_editar on acompanante.tareas;
 create policy tareas_editar on acompanante.tareas for update to authenticated
   using (duenyo = auth.uid() or asignado_a = auth.uid() or (compartida and acompanante.es_miembro(grupo_id)))
   with check (duenyo = auth.uid() or asignado_a = auth.uid() or (compartida and acompanante.es_miembro(grupo_id)));
--- tareas_crear: cierra el hueco del sitio (y del grupo) también en el INSERT directo del chat, no solo en crear_tarea.
--- tareas_borrar (solo el dueño) se queda como en v2.
+-- authenticated no inserta en tareas: solo crear_tarea (SECURITY DEFINER), así el freno no se salta.
+-- v2 concedía INSERT y la política tareas_crear; aquí se retiran. El rollback los devuelve.
+-- Nada de v2 ni de v3 inserta tareas como authenticated (el chat de la otra rama tampoco debe hacerlo:
+-- la app acepta propuestas con crear_tarea).
+revoke insert on table acompanante.tareas from authenticated;
 drop policy if exists tareas_crear on acompanante.tareas;
-create policy tareas_crear on acompanante.tareas for insert to authenticated with check (
-  duenyo = auth.uid()
-  and (asignado_a is null or asignado_a = auth.uid() or acompanante.comparten_grupo(asignado_a))
-  and (sitio_id is null or exists (select 1 from acompanante.sitios s where s.id = sitio_id and s.duenyo = auth.uid()))
-  and (grupo_id is null or acompanante.es_miembro(grupo_id)));
+-- Un GRANT SELECT de tabla no se recorta con REVOKE de una columna: hay que quitar el SELECT
+-- de tabla y volver a darlo sin sitio_id. En «grupo», mis_tareas y tareas_visibles lo devuelven null.
+revoke select on table acompanante.tareas from authenticated;
+grant select (id, duenyo, texto, estado, asignado_a, grupo_id, origen, creado, actualizado,
+              compartida, completada_por, completada_en)
+  on table acompanante.tareas to authenticated;
+
+create or replace view acompanante.tareas_visibles
+with (security_barrier = true) as
+select t.id, t.duenyo, t.texto, t.estado, t.origen,
+       case when t.duenyo = auth.uid() or t.asignado_a = auth.uid() then t.sitio_id end as sitio_id,
+       t.asignado_a, t.grupo_id, t.compartida, t.completada_por, t.completada_en, t.creado, t.actualizado
+  from acompanante.tareas t
+ where t.duenyo = auth.uid()
+    or t.asignado_a = auth.uid()
+    or (t.compartida and acompanante.es_miembro(t.grupo_id));
+revoke all on acompanante.tareas_visibles from public, anon;
+grant select on acompanante.tareas_visibles to authenticated;
 
 -- ================================================================ RPC de tareas
 create or replace function acompanante.crear_tarea(p_texto text, p_sitio uuid, p_asignado uuid, p_grupo uuid, p_compartida boolean)
@@ -277,7 +294,7 @@ begin
   if p_grupo is not null and not exists (select 1 from acompanante.miembros where grupo_id = p_grupo and usuario_id = yo) then
     raise exception 'no eres miembro de ese grupo';
   end if;
-  -- Frenos (no se reinician al borrar tareas). El INSERT directo del chat no pasa por aquí.
+  -- Frenos (no se reinician al borrar tareas). authenticated no puede insertar al margen de esta función.
   perform pg_advisory_xact_lock(hashtext('acompanante.tareas:' || yo::text));
   delete from acompanante.tareas_freno where usuario_id = yo and ts < now() - interval '2 days';
   if (select count(*) from acompanante.tareas_freno where usuario_id = yo and ts > now() - interval '1 hour') >= 60 then
@@ -318,8 +335,8 @@ language sql stable security definer set search_path = acompanante, pg_temp as $
       'id', t.id, 'texto', t.texto, 'estado', t.estado, 'origen', t.origen,
       'relacion', case when t.duenyo = auth.uid() then 'mia' when t.asignado_a = auth.uid() then 'para_mi' else 'grupo' end,
       'duenyo', t.duenyo, 'duenyo_nombre', pd.nombre,
-      'sitio_id', t.sitio_id,
-      -- relacion grupo: no revelar el sitio privado del dueño (el nombre lo lee esta función, que es definer)
+      -- relacion grupo: ni el id ni el nombre del sitio privado del dueño
+      'sitio_id', case when t.duenyo = auth.uid() or t.asignado_a = auth.uid() then t.sitio_id end,
       'sitio_nombre', case when t.duenyo = auth.uid() or t.asignado_a = auth.uid() then s.nombre end,
       'asignado_a', t.asignado_a, 'asignado_nombre', pa.nombre,
       'grupo_id', t.grupo_id, 'grupo_nombre', g.nombre, 'compartida', t.compartida,
@@ -477,7 +494,7 @@ end $$;
 -- Misma firma que v2. Ya no inserta en miembros: crea una invitación pendiente que la otra persona acepta.
 create or replace function acompanante.anadir_miembro(p_grupo uuid, p_usuario text) returns jsonb
 language plpgsql security definer set search_path = acompanante, pg_temp as $$
-declare yo uuid := auth.uid(); u acompanante.perfiles; inv uuid;
+declare yo uuid := auth.uid(); u acompanante.perfiles; inv uuid; creada timestamptz;
 begin
   if yo is null then raise exception 'sin sesión'; end if;
   if not acompanante.es_admin(p_grupo) then raise exception 'solo el administrador'; end if;
@@ -486,8 +503,12 @@ begin
   if exists (select 1 from acompanante.miembros where grupo_id = p_grupo and usuario_id = u.id) then
     return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'invitacion', null, 'estado', 'ya es miembro');
   end if;
-  select id into inv from acompanante.invitaciones where grupo_id = p_grupo and para = u.id and estado = 'pendiente';
+  select id, creado into inv, creada from acompanante.invitaciones where grupo_id = p_grupo and para = u.id and estado = 'pendiente';
   if found then
+    -- Una invitación caducada (7 días) se renueva si el admin vuelve a invitar.
+    if creada <= now() - interval '7 days' then
+      update acompanante.invitaciones set creado = now() where id = inv;
+    end if;
     return jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'invitacion', inv, 'estado', 'pendiente');
   end if;
   begin
@@ -510,7 +531,7 @@ begin
     from acompanante.invitaciones i
     join acompanante.grupos g on g.id = i.grupo_id
     join acompanante.perfiles p on p.id = i.de
-    where i.para = auth.uid() and i.estado = 'pendiente'
+    where i.para = auth.uid() and i.estado = 'pendiente' and i.creado > now() - interval '7 days'
   ), '[]'::jsonb);
 end $$;
 
@@ -521,6 +542,9 @@ begin
   if yo is null then raise exception 'sin sesión'; end if;
   select * into inv from acompanante.invitaciones where id = p_invitacion and para = yo for update;
   if not found then raise exception 'invitación no encontrada'; end if;
+  if inv.estado = 'pendiente' and inv.creado <= now() - interval '7 days' then
+    raise exception 'invitación caducada';
+  end if;
   if inv.estado <> 'pendiente' then raise exception 'invitación ya resuelta'; end if;
   insert into acompanante.miembros(grupo_id, usuario_id) values (inv.grupo_id, yo) on conflict do nothing;
   update acompanante.invitaciones set estado = 'aceptada', resuelto = now() where id = inv.id;

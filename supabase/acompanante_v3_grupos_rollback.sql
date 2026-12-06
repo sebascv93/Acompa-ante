@@ -147,6 +147,10 @@ drop function if exists acompanante.tareas_proteger();
 drop function if exists acompanante.tareas_alta();
 drop function if exists acompanante.miembros_al_salir();
 
+-- ---------- vista y permisos de tareas, como en v2
+drop view if exists acompanante.tareas_visibles;
+grant select, insert, update, delete on table acompanante.tareas to authenticated;
+
 -- ---------- políticas de tareas, como en v2
 drop policy if exists tareas_ver on acompanante.tareas;
 create policy tareas_ver on acompanante.tareas for select to authenticated using (duenyo = auth.uid() or asignado_a = auth.uid());

@@ -74,12 +74,12 @@ begin
     raise exception 'FALLO estructura: freno o invitaciones sin RLS cerrada';
   end if;
 
-  if not exists (
-    select 1 from pg_policy p
-     where p.polrelid = 'acompanante.tareas'::regclass and p.polname = 'tareas_crear'
-       and pg_get_expr(p.polwithcheck, p.polrelid) ~ 'sitio_id'
-       and pg_get_expr(p.polwithcheck, p.polrelid) ~ 'es_miembro\(grupo_id\)'
-  ) then raise exception 'FALLO estructura: tareas_crear no cierra sitio ni grupo'; end if;
+  if exists (select 1 from pg_policy where polrelid = 'acompanante.tareas'::regclass and polname = 'tareas_crear')
+     or has_table_privilege('authenticated', 'acompanante.tareas', 'insert')
+     or has_column_privilege('authenticated', 'acompanante.tareas', 'sitio_id', 'select')
+     or to_regclass('acompanante.tareas_visibles') is null then
+    raise exception 'FALLO estructura: INSERT o sitio_id siguen abiertos, o falta tareas_visibles';
+  end if;
 
   if not exists (
     select 1 from pg_trigger where tgname = 'tareas_proteger' and tgrelid = 'acompanante.tareas'::regclass

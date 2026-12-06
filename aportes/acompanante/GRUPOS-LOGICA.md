@@ -1,9 +1,9 @@
 # Grupos v3: tareas compartidas, gestión del grupo, visibilidad y cercanía
 
-Versión 1.1.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas.
+Versión 1.2.0 (6 dic 2026, Europe/Madrid). Autor: bot Acompañante. Lo consume Lumi en la app; Lumi revisa la seguridad/RLS antes de pedir el OK a Sebas. Este fichero es el contrato de la app.
 Implementación: `supabase/acompanante_v3_grupos.sql` (requiere `acompanante_v2.sql` ya aplicado; idempotente; solo esquema `acompanante`; no programa nada ni habilita extensiones).
 Orden y marcha atrás: `supabase/LEEME-ORDEN.md` y `supabase/acompanante_v3_grupos_rollback.sql` (devuelve el esquema al estado de v2).
-Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (127 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos).
+Pruebas: `supabase/tests/grupos_v3_pruebas.sql` (131 comprobaciones, en `BEGIN … ROLLBACK`, sin meta-comandos de psql) y `supabase/tests/grupos_v3_estructura.sql` (solo catálogo y permisos).
 Independiente del chat (`acompanante_v3_chat.sql`): se pueden aplicar en cualquier orden. v3_grupos va siempre después de v2.
 
 ## 1. Modelo (qué cambia)
@@ -29,7 +29,7 @@ Tipos de tarea vistos desde un usuario: **mía** (soy el dueño), **para mí** (
 - `p_asignado`: `null`, uno mismo (se guarda como `null`) u otra persona. Si hay `p_grupo`, tiene que ser miembro de ese grupo; si no, tiene que compartir algún grupo conmigo.
 - `p_grupo`: `null` o un grupo del que soy miembro.
 - `p_compartida = true` exige `p_grupo` y nada de `p_asignado`.
-- Frenos, con tabla propia (no se reinician al borrar, completar o cancelar tareas). El `INSERT` directo del chat no pasa por aquí:
+- Frenos, con tabla propia (no se reinician al borrar, completar o cancelar tareas). `authenticated` **no tiene `INSERT`** en `tareas` (tampoco queda la política `tareas_crear`): no se puede crear una fila al margen de esta función, ni desde el chat. La app acepta las propuestas con `crear_tarea`.
   - **60 por hora** y usuario → `demasiadas tareas`.
   - **20 al día** del mismo usuario hacia la misma persona asignada → `demasiadas tareas para esa persona`.
   - **500 tareas pendientes** cuyo dueño es quien llama (completar, cancelar o borrar libera hueco) → `demasiadas tareas pendientes`.
@@ -43,11 +43,11 @@ Array de tareas mías, para mí y del grupo: todas las pendientes, más las hech
 ```json
 {"id": "…", "texto": "Comprar pan para la comida del domingo", "estado": "hecha", "origen": "app",
  "relacion": "grupo", "duenyo": "…", "duenyo_nombre": "Ana",
- "sitio_id": "…", "sitio_nombre": null, "asignado_a": null, "asignado_nombre": null,
+ "sitio_id": null, "sitio_nombre": null, "asignado_a": null, "asignado_nombre": null,
  "grupo_id": "…", "grupo_nombre": "Familia", "compartida": true,
  "completada_por": "…", "completada_por_nombre": "Cris", "completada_en": "…", "creado": "…", "actualizado": "…"}
 ```
-`sitio_nombre` es el nombre del sitio del dueño (nunca coordenadas) **solo** si la relación es `mia` o `para_mi`. Si `relacion = 'grupo'`, `sitio_nombre` va a `null`: el resto del grupo no ve un sitio privado («Consulta del psicólogo»). Para filtros de la app: Mías = `relacion = 'mia'` · Para otros = `mia` con `asignado_a` · Del grupo = `compartida`.
+`sitio_id` y `sitio_nombre` salen **solo** si la relación es `mia` o `para_mi`. Si `relacion = 'grupo'`, los dos van a `null`: el resto del grupo no ve el sitio privado del dueño («Consulta del psicólogo»), ni por el nombre ni por el id. Lo mismo devuelve la vista `tareas_visibles`. `authenticated` no puede leer la columna `tareas.sitio_id`. Para filtros de la app: Mías = `relacion = 'mia'` · Para otros = `mia` con `asignado_a` · Del grupo = `compartida`.
 
 ### `salir_grupo(p_grupo uuid) returns void`
 - Si soy el **único administrador** y quedan más miembros → `eres el único administrador: usa transferir_admin antes`.
@@ -71,10 +71,10 @@ Solo un admin (si no, `solo el administrador`). Borra el grupo, sus miembros, su
 - Si con eso dejo de participar en todos mis grupos, se borra al momento mi posición aproximada.
 
 ### `rotar_clave(p_grupo uuid, p_horas int default 48, p_usos int default 10) returns text`
-Solo el admin. Genera una clave `ABCD-EFGH`, la devuelve **una vez** y guarda solo el hash (y la pista de dos caracteres, como v2). Caducidad de **24 a 72 horas** (por defecto 48) y **1 a 100 usos** (por defecto 10). La clave anterior deja de valer. Errores: `solo el administrador`, `caducidad no válida`, `usos no válidos`, `sin sesión`.
+**Es la que usa la app por defecto** para cambiar la clave del grupo. Solo el admin. Genera una clave `ABCD-EFGH`, la devuelve **una vez** y guarda solo el hash (y la pista de dos caracteres, como v2). Caducidad de **24 a 72 horas** (por defecto 48) y **1 a 100 usos** (por defecto 10). La clave anterior deja de valer. Errores: `solo el administrador`, `caducidad no válida`, `usos no válidos`, `sin sesión`.
 
 ### `regenerar_clave(p_grupo uuid) returns text`
-Misma firma que v2. Sigue creando una **clave fija**: pone `clave_caduca` y `clave_usos_restantes` a `null`. La devuelve una vez.
+Misma firma que v2. Sigue creando una **clave fija**: pone `clave_caduca` y `clave_usos_restantes` a `null`. La devuelve una vez. La app no la llama por defecto; queda para quien quiera expresamente una clave sin caducidad.
 
 ### `unirse_grupo(p_clave text) returns jsonb`
 Misma firma y la misma respuesta que v2 (`id`, `nombre`, `tipo`). Mantiene el freno de **10 intentos cada 10 minutos** (`demasiados intentos`), y el intento cuenta antes de saber si la clave vale.
@@ -87,16 +87,16 @@ Misma firma que v2. **Ya no mete a la persona en el grupo.** Crea una invitació
 ```json
 {"id": "…", "usuario": "g_beto", "nombre": "Beto", "invitacion": "…", "estado": "pendiente"}
 ```
-`estado` puede ser `pendiente`, `ya es miembro` (`invitacion` null) . Errores: `solo el administrador`, `no existe ese usuario`, `sin sesión`. La app tiene que dejar de dar por hecho que, al volver, esa persona ya es miembro.
+`estado` puede ser `pendiente` o `ya es miembro` (`invitacion` null). Errores: `solo el administrador`, `no existe ese usuario`, `sin sesión`. La invitación **caduca a los 7 días**. Si el admin vuelve a invitar a la misma persona y la anterior ya caducó, se renueva esa misma fila. La app no debe dar por hecho que, al volver, esa persona ya es miembro.
 
 ### `mis_invitaciones() returns jsonb`
-Invitaciones **pendientes que me han hecho** (no las que yo envié; esas vuelven en `anadir_miembro`):
+Invitaciones **pendientes y no caducadas** que me han hecho (no las que yo envié; esas vuelven en `anadir_miembro`). Las de más de 7 días no salen:
 ```json
 [{"id": "…", "grupo_id": "…", "grupo_nombre": "Familia", "grupo_tipo": "familia", "de": "…", "de_nombre": "Ana", "creado": "…"}]
 ```
 
 ### `aceptar_invitacion(p_invitacion uuid) returns void`
-Solo quien la recibe, y solo si sigue `pendiente`. Lo hace miembro y marca `aceptada`. Errores: `invitación no encontrada` (también si es de otro), `invitación ya resuelta`, `sin sesión`.
+Solo quien la recibe, y solo si sigue `pendiente` y no han pasado 7 días. Lo hace miembro y marca `aceptada`. Errores: `invitación no encontrada` (también si es de otro), `invitación caducada`, `invitación ya resuelta`, `sin sesión`.
 
 ### `rechazar_invitacion(p_invitacion uuid) returns void`
 Igual, pero marca `rechazada` y no entra en el grupo. Los mismos errores.
@@ -109,7 +109,7 @@ Igual, pero marca `rechazada` y no entra en el grupo. Los mismos errores.
    - cambiar `duenyo`, también al dueño, y crear una tarea a nombre de otro;
    - a quien no es el dueño, tocar otra columna, cancelar, o reabrir una cancelada.
    Borrar sigue siendo solo del dueño. Las RPC SECURITY DEFINER hacen sus propias comprobaciones.
-2. **Coherencia de grupo, asignado y sitio en cualquier vía** (RPC o INSERT/UPDATE directo): trigger `tareas_validar`, y además la política `tareas_crear` (sitio propio o null, grupo propio o null). Así el `INSERT` del chat queda cerrado aunque la validación no fuera la única línea. Corrige el hueco de v2: se podía ligar una tarea a un sitio de otra persona o a un grupo ajeno.
+2. **Coherencia de grupo, asignado y sitio en `crear_tarea` y en cualquier UPDATE**: trigger `tareas_validar`. `authenticated` no puede hacer `INSERT` (no hay `GRANT` ni política `tareas_crear`); el hueco del sitio ajeno de v2 no se puede usar por esa vía. La app crea la tarea de una propuesta con `crear_tarea`.
 3. **La posición aproximada nunca se devuelve a otros miembros.** `ubicaciones_aprox`, `avisos_throttle`, `tareas_freno` e `invitaciones` no tienen políticas y `authenticated` no puede leerlas. `actualizar_ubicacion` solo devuelve avisos (y `motivo` si no se guardó). Ninguna función de este fichero lee `acompanante.secretos` ni `sitios.pos_cifrada`.
 4. **Freno por pareja+tarea**: un aviso por pareja y tarea cada `avisos_cada_h` horas (config, 3 por defecto). Es simétrico.
 5. **Visibilidad**: compartir sigue siendo opt-in por grupo. Se respetan `invisible_hasta` y `solo_con_tareas`. La posición caduca a los 15 min (`ubic_ttl_min`).
@@ -132,21 +132,21 @@ Lo hace el trigger `miembros_al_salir` (AFTER DELETE en `miembros`), así que va
 **Fuera de alcance por ahora:** el aviso solo implica a quien creó la tarea y a quien está asignada. Una compartida de un tercero no avisa cuando otros dos están cerca. No se cambia esa lógica.
 
 ## 6. Lo que tiene que hacer la app (resumen para Lumi)
-- Crear tareas con `crear_tarea`. El chat (`origen 'chat'`) sigue con su INSERT y no gasta el freno de `crear_tarea`.
-- Listar con `mis_tareas()`. En una compartida, `sitio_nombre` es null y `completada_por_nombre` dice quién la cerró para todos. Completar con `completar_tarea` (o UPDATE de `estado` entre pendiente y hecha).
+- Crear tareas **solo** con `crear_tarea`, también al aceptar una propuesta del chat. No hay `INSERT` directo.
+- Listar con `mis_tareas()` (o `tareas_visibles`). En una compartida, `sitio_id` y `sitio_nombre` son null, y `completada_por_nombre` dice quién la cerró para todos. Completar con `completar_tarea` (o UPDATE de `estado` entre pendiente y hecha).
 - No intentar cambiar `duenyo`. No reabrir una cancelada si no eres el dueño.
 - Grupo: `salir_grupo`, `transferir_admin`, `borrar_grupo`, `quitar_miembro`. Si el error nombra `transferir_admin` o `borrar_grupo`, ofrecer esa acción. El último miembro no sale: borra el grupo.
-- `anadir_miembro` solo invita. Mostrar `mis_invitaciones()`, y `aceptar_invitacion` / `rechazar_invitacion`.
-- Clave: `crear_grupo` y `regenerar_clave` siguen dando una clave fija. `rotar_clave` da una de 24–72 h y N usos, que hay que enseñar en ese momento porque no se vuelve a leer. `mis_grupos` dice al admin cuándo caduca y cuántos usos quedan (`null` = clave fija). `unirse_grupo` no cambia de firma.
+- `anadir_miembro` solo invita, y la invitación caduca a los 7 días (`invitación caducada` si se acepta tarde; `mis_invitaciones` no la enseña). Mostrar `mis_invitaciones()`, y `aceptar_invitacion` / `rechazar_invitacion`.
+- **Clave: la app usa `rotar_clave` por defecto**, no `regenerar_clave`. `rotar_clave` da una clave de 24–72 h y N usos, que hay que enseñar en ese momento porque no se vuelve a leer. `regenerar_clave` solo si se quiere a propósito una clave fija, sin caducidad. `crear_grupo` sigue entregando la primera clave (fija) al crear el grupo. `mis_grupos` dice al admin cuándo caduca y cuántos usos quedan (`null` = clave fija). `unirse_grupo` no cambia de firma.
 - Privacidad: `fijar_visibilidad`. Errores: texto de la excepción en `message` de PostgREST.
 
 ## 7. Cómo se ha probado
-PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.claim.sub` o `request.jwt.claims`, roles `anon` / `authenticated` / `service_role`, `pg_net` simulado). Orden: v2 → v3_grupos → v3_grupos otra vez → 127/127 y el catálogo → rollback (vuelve a v2, y se puede ejecutar otra vez) → v3_grupos otra vez → 127/127 y el catálogo. Los casos de la revisión (sitio privado, dueño inmutable, cancelada que no se reabre, 300 asignaciones seguidas, último admin) quedan cerrados. Nada se ha ejecutado contra el Supabase real.
+PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.claim.sub` o `request.jwt.claims`, roles `anon` / `authenticated` / `service_role`, `pg_net` simulado). Orden: v2 → v3_grupos → v3_grupos otra vez → 131/131 y el catálogo → rollback (vuelve a v2, con el `GRANT INSERT` y `tareas_crear`, y se puede ejecutar otra vez) → v3_grupos otra vez → 131/131 y el catálogo. Quedan cubiertos el `INSERT` directo denegado, `sitio_id` null en una compartida y la invitación de 8 días. Nada se ha ejecutado contra el Supabase real.
 
 ## 8. Desvíos y objetos de v2 redefinidos (sin editar los ficheros de v2)
 1. **`actualizar_ubicacion(double precision, double precision)`**: misma firma y misma forma de respuesta. Lógica ampliada (§5). Como `solo_con_tareas` vale `true` por defecto, quien comparte pero no tiene tareas con el grupo ya no deja su posición guardada.
 2. **`mis_grupos()`**: añade `invisible_hasta`, `solo_con_tareas` y, para el admin, `clave_caduca` y `clave_usos_restantes`.
-3. **Políticas `tareas_ver`, `tareas_editar` y `tareas_crear`**: las dos primeras incluyen las compartidas. `tareas_crear` exige además sitio propio (o null) y ser miembro del grupo (o null), también en el INSERT del chat. `tareas_borrar` no cambia.
+3. **Políticas `tareas_ver` y `tareas_editar`**: incluyen las compartidas. **`tareas_crear` se elimina** y se revoca el `INSERT` de `authenticated`. `tareas_borrar` no cambia. La vista `tareas_visibles` enmascara `sitio_id` cuando la tarea no es tuya ni está asignada a ti.
 4. **`quitar_miembro(uuid, uuid)`** y **`salir_grupo`**: no dejan un grupo con gente y sin admin. El último miembro tiene que usar `borrar_grupo`.
 5. **`unirse_grupo(text)`**: respeta caducidad y usos, y conserva el freno de 10/10 min. Las claves con las dos columnas a `null` se comportan como en v2.
 6. **`regenerar_clave(uuid)`**: misma firma; además limpia caducidad y usos para que la clave nueva sea fija.
@@ -161,6 +161,7 @@ PostgreSQL 16.15 local con stubs de Supabase (`auth.uid()` leyendo `request.jwt.
 - Hay `rotar_clave` (24–72 h, N usos, tope 100). Las claves fijas de v2 siguen siendo válidas mientras esas columnas estén a `null`.
 - Avisos de una compartida de un tercero: **fuera de alcance por ahora**.
 - `crear_tarea` tiene freno: 60/hora, 20/día por persona asignada y 500 pendientes.
-- `anadir_miembro` es una invitación que la otra persona acepta.
-- En `relacion = 'grupo'`, `sitio_nombre` es null.
+- `anadir_miembro` es una invitación que la otra persona acepta, y caduca a los 7 días.
+- En `relacion = 'grupo'`, `sitio_id` y `sitio_nombre` son null. `authenticated` no tiene `INSERT` en `tareas`.
+- La app usa `rotar_clave` por defecto. `regenerar_clave` no es el camino normal.
 - `authenticated` no puede cambiar `duenyo` ni reabrir una tarea cancelada si no es el dueño.
