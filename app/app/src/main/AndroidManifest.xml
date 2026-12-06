@@ -11,9 +11,22 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Súper despertador (código en alarma/; la pantalla llega en el PR4). Alarma exacta propia: setAlarmClock. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <!-- Acceso con huella (BiometricPrompt) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <queries>
         <package android:name="com.whatsapp" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
     </queries>
     <application
         android:name=".App"
@@ -21,8 +34,12 @@
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:usesCleartextTraffic="${cleartext}"
-        android:theme="@style/Theme.Acompanante">
-        <activity android:name=".MainActivity" android:exported="true">
+        android:theme="@style/Theme.Acompanante"
+        android:enableOnBackInvokedCallback="true">
+        <!-- Plegable (Fold): sin recrear la actividad al plegar/desplegar; Compose se adapta con WindowSizeClass. -->
+        <activity android:name=".MainActivity" android:exported="true" android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -31,6 +48,17 @@
         <receiver android:name=".sensors.ActivityReceiver" android:exported="false" />
         <receiver android:name=".sensors.GeofenceReceiver" android:exported="false" />
         <receiver android:name=".ChoiceReceiver" android:exported="false" />
+        <activity android:name=".alarma.AlarmaPantalla" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true"
+            android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="com.sebas.acompanante.alarma"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density" />
+        <service android:name=".alarma.AlarmaService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".alarma.AlarmaReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.sebas.acompanante.ALARMA" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".AcompananteService" android:exported="false"
             android:foregroundServiceType="location|microphone" />
         <service android:name=".SilencioTile" android:exported="true" android:label="Modo silencio"

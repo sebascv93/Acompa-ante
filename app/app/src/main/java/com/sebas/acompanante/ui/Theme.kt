@@ -56,10 +56,11 @@ val TipografiaNunito: Typography = Typography().let { t ->
     )
 }
 
-/** Los 8 acentos del selector de color de botones (guía §2). */
+/** Los 8 acentos del selector de color de botones (guía §2) + uno libre (tono elegido, con contraste comprobado). */
 enum class Acento(val id: String, val nombre: String) {
     AZUL("azul", "Azul eléctrico"), LIMA("lima", "Lima"), CIAN("cian", "Cian"), VIOLETA("violeta", "Violeta"),
-    CORAL("coral", "Coral"), ESMERALDA("esmeralda", "Esmeralda"), AMBAR("ambar", "Ámbar"), FUCSIA("fucsia", "Fucsia");
+    CORAL("coral", "Coral"), ESMERALDA("esmeralda", "Esmeralda"), AMBAR("ambar", "Ámbar"), FUCSIA("fucsia", "Fucsia"),
+    LIBRE("libre", "Personalizado");
     companion object { fun de(id: String) = entries.firstOrNull { it.id == id } ?: AZUL }
 }
 
@@ -72,19 +73,24 @@ enum class ModoTema(val id: String, val nombre: String) {
 object Aspecto {
     val modo = mutableStateOf(ModoTema.CLARO)
     val acento = mutableStateOf(Acento.AZUL)
+    /** Tono (0–360°) del color libre. */
+    val tono = mutableFloatStateOf(210f)
     fun cargar(c: android.content.Context) {
         val p = c.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
         modo.value = ModoTema.de(p.getString("tema", "claro") ?: "claro")
         acento.value = Acento.de(p.getString("acento", "azul") ?: "azul")
+        tono.floatValue = p.getFloat("tono", 210f)
     }
-    fun guardar(c: android.content.Context, m: ModoTema = modo.value, a: Acento = acento.value) {
-        modo.value = m; acento.value = a
-        c.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE).edit().putString("tema", m.id).putString("acento", a.id).apply()
+    fun guardar(c: android.content.Context, m: ModoTema = modo.value, a: Acento = acento.value, t: Float = tono.floatValue) {
+        modo.value = m; acento.value = a; tono.floatValue = t
+        c.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE).edit()
+            .putString("tema", m.id).putString("acento", a.id).putFloat("tono", t).apply()
     }
 }
 
 @Composable
-fun colorAcento(a: Acento): Pair<Color, Color> = when (a) {
+fun colorAcento(a: Acento, oscuro: Boolean = esOscuro()): Pair<Color, Color> = when (a) {
+    Acento.LIBRE -> com.sebas.acompanante.logic.Colores.acentoLibre(Aspecto.tono.floatValue, oscuro).let { (x, y) -> Color(x) to Color(y) }
     Acento.AZUL -> colorResource(R.color.acento_azul) to colorResource(R.color.acento_azul_on)
     Acento.LIMA -> colorResource(R.color.acento_lima) to colorResource(R.color.acento_lima_on)
     Acento.CIAN -> colorResource(R.color.acento_cian) to colorResource(R.color.acento_cian_on)
@@ -147,11 +153,28 @@ val FormasV2 = Shapes(
 @Composable
 fun esOscuro(): Boolean = when (Aspecto.modo.value) { ModoTema.CLARO -> false; ModoTema.OSCURO -> true; ModoTema.SISTEMA -> isSystemInDarkTheme() }
 
+/** Contexto que solo cambia los recursos (values ↔ values-night) y conserva la cadena hasta la Activity (BiometricPrompt la necesita). */
+private class ContextoTema(base: android.content.Context, private val res: android.content.res.Resources) : android.content.ContextWrapper(base) {
+    override fun getResources(): android.content.res.Resources = res
+}
+
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     val oscuro = esOscuro()
-    val (ac, onAc) = colorAcento(Aspecto.acento.value)
-    // El acento elegido sustituye primary/onPrimary (guía §2). El lima sigue siendo terciario.
-    val cs = esquemaBase(oscuro).copy(primary = ac, onPrimary = onAc, surfaceTint = ac)
-    MaterialTheme(colorScheme = cs, typography = TipografiaNunito, shapes = FormasV2, content = content)
+    // El tema elegido en la app manda sobre el del sistema: los colores de res/values-night se cargan aunque el móvil esté en claro (y al revés).
+    val base = androidx.compose.ui.platform.LocalContext.current
+    val confBase = androidx.compose.ui.platform.LocalConfiguration.current
+    val conf = remember(confBase, oscuro) {
+        android.content.res.Configuration(confBase).apply {
+            uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                (if (oscuro) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO)
+        }
+    }
+    val ctx = remember(base, conf) { ContextoTema(base, base.createConfigurationContext(conf).resources) }
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides ctx, androidx.compose.ui.platform.LocalConfiguration provides conf) {
+        val (ac, onAc) = colorAcento(Aspecto.acento.value, oscuro)
+        // El acento elegido sustituye primary/onPrimary (guía §2). El lima sigue siendo terciario.
+        val cs = esquemaBase(oscuro).copy(primary = ac, onPrimary = onAc, surfaceTint = ac)
+        MaterialTheme(colorScheme = cs, typography = TipografiaNunito, shapes = FormasV2, content = content)
+    }
 }

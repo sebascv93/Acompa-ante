@@ -13,6 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,12 +34,30 @@ import java.time.ZonedDateTime
 
 private val ZONA = ZoneId.of("Europe/Madrid")
 
+private data class Pestana(val nombre: String, val icono: Int, val iconoSel: Int)
+
+/** Navegación adaptable: barra inferior en la pantalla exterior del plegable (Compact); raíl lateral desplegado (Medium/Expanded). */
 @Composable
 fun AcompananteApp() {
-    var tab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Inicio", "Sitios", "Tareas", "Ajustes")
-    Scaffold(bottomBar = { NavigationBar { tabs.forEachIndexed { i, t -> NavigationBarItem(tab == i, { tab = i }, { Text(t.take(1)) }, label = { Text(t) }) } } }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) { when (tab) { 0 -> Inicio(); 1 -> Sitios(); 2 -> Tareas(); else -> Ajustes() } }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
+        Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
+    val ancho = esAncho(LocalAncho.current)
+    @Composable fun icono(i: Int) = Icon(painterResource(if (tab == i) tabs[i].iconoSel else tabs[i].icono), null)
+    val contenido: @Composable (Modifier) -> Unit = { m ->
+        Box(m.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxHeight().then(if (ancho) Modifier.widthIn(max = 840.dp) else Modifier).fillMaxWidth()) {
+                when (tab) { 0 -> Inicio(); 1 -> Sitios(); 2 -> Tareas(); else -> Ajustes() } }
+        }
+    }
+    if (ancho) Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        NavigationRail(Modifier.safeDrawingPadding()) {
+            Spacer(Modifier.height(12.dp))
+            tabs.forEachIndexed { i, t -> NavigationRailItem(tab == i, { tab = i }, { icono(i) }, label = { Text(t.nombre) }) }
+        }
+        Scaffold { pad -> contenido(Modifier.padding(pad)) }
+    } else Scaffold(bottomBar = { NavigationBar { tabs.forEachIndexed { i, t -> NavigationBarItem(tab == i, { tab = i }, { icono(i) }, label = { Text(t.nombre) }) } } }) { pad ->
+        contenido(Modifier.padding(pad))
     }
 }
 
@@ -55,7 +76,7 @@ fun Inicio() {
     val props by produceState(emptyList<Pair<Rutinas.Propuesta, String>>(), tick) { value = Engine.propuestas(c) }
     var guia by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item { Titulo("Hola, Sebas") }
+        item { Titulo("Hola, " + s.cuentaNombre.ifBlank { s.cuentaUsuario }.ifBlank { "de nuevo" }) }
         item { Tarjeta {
             Text(if (s.pausado) "En pausa: ${Pausa.restante(s.pausadoHasta, System.currentTimeMillis())}" else if (s.modoSilencio) "Modo silencio activado" else "Atento a tus sitios", fontWeight = FontWeight.Medium)
             Text(if (s.paired) "Conectado con tu bot" else "Sin emparejar: ve a Ajustes", color = Pal.suave)
@@ -156,6 +177,10 @@ fun Ajustes() {
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         item { Titulo("Ajustes") }
+        item { Seccion("Cuenta") }
+        item { Tarjeta { TarjetaCuenta() } }
+        item { Seccion("Aspecto") }
+        item { Tarjeta { TarjetaAspecto() } }
         item { Seccion("Permisos") }
         item { Tarjeta {
             fun fila(t: String, ok: Boolean) = t to ok

@@ -1,0 +1,40 @@
+# Compila la APK de depuración y pasa los tests unitarios en cada PR. Sin secretos: firma con la clave debug estándar
+# del runner (las APK firmadas con la clave propia de pruebas se generan fuera de GitHub). No publica ni despliega nada.
+name: Android debug
+
+on:
+  pull_request:
+    paths: ["app/**", ".github/workflows/android-debug.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Plataforma Android 17 (API 37)
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests y APK
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acompanante-debug-sin-firma-propia
+          path: app/app/build/outputs/apk/debug/*.apk
+          retention-days: 7
