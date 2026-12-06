@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,13 +43,14 @@ private data class Pestana(val nombre: String, val icono: Int, val iconoSel: Int
 fun AcompananteApp() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(Pestana("Inicio", com.sebas.acompanante.R.drawable.ic_inicio_outline, com.sebas.acompanante.R.drawable.ic_inicio_filled), Pestana("Sitios", com.sebas.acompanante.R.drawable.ic_sitios_outline, com.sebas.acompanante.R.drawable.ic_sitios_filled),
-        Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
+        Pestana("Tareas", com.sebas.acompanante.R.drawable.ic_tareas_outline, com.sebas.acompanante.R.drawable.ic_tareas_filled), Pestana("Grupos", 0, 0), Pestana("Ajustes", com.sebas.acompanante.R.drawable.ic_ajustes_outline, com.sebas.acompanante.R.drawable.ic_ajustes_filled))
     val ancho = esAncho(LocalAncho.current)
-    @Composable fun icono(i: Int) = Icon(painterResource(if (tab == i) tabs[i].iconoSel else tabs[i].icono), null)
+    @Composable fun icono(i: Int) = if (tabs[i].icono == 0) Icon(if (tab == i) androidx.compose.material.icons.Icons.Filled.Group else androidx.compose.material.icons.Icons.Outlined.Group, null)
+        else Icon(painterResource(if (tab == i) tabs[i].iconoSel else tabs[i].icono), null)
     val contenido: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.fillMaxHeight().then(if (ancho) Modifier.widthIn(max = 840.dp) else Modifier).fillMaxWidth()) {
-                when (tab) { 0 -> Inicio(); 1 -> Sitios(); 2 -> Tareas(); else -> Ajustes() } }
+                when (tab) { 0 -> Inicio(); 1 -> Sitios(); 2 -> Tareas(); 3 -> Grupos(); else -> Ajustes() } }
         }
     }
     if (ancho) Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

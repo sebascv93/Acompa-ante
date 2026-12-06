@@ -39,6 +39,7 @@ data class TaskEntity(
     val origen: String = "bot",      // v2: bot | local | chat (propuesta del asistente aceptada)
     val duenyo: String = "",         // v2: id_cuenta ("" = común)
     val creada: Long = 0,
+    val detalle: String = "",        // v3: «Para Ana», «Compartida con Familia · hecha por Luis»… (de mis_tareas)
 ) { val pendiente get() = estado == "pendiente" || estado == "disparada" }
 
 @Entity(tableName = "visits", indices = [Index("sitioId")])
@@ -89,6 +90,8 @@ interface TaskDao {
     @Query("UPDATE tasks SET idSitio=:sitio WHERE id=:id") suspend fun asignar(id: String, sitio: String)
     @Query("UPDATE tasks SET estado=:estado WHERE id=:id") suspend fun estado(id: String, estado: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(l: List<TaskEntity>)
+    /** v3: tras sincronizar mis_tareas, quita las del servidor que ya no existen (nunca las locales loc_* ni las del bot). */
+    @Query("DELETE FROM tasks WHERE origen IN ('app','chat','grupo') AND id NOT LIKE 'loc_%' AND id NOT IN (:ids)") suspend fun borrarRemotasQueFaltan(ids: List<String>)
 }
 
 /** v2: mensajes del chat de Tareas con el bot Acompañante (copia local cifrada con SQLCipher). */
@@ -115,7 +118,7 @@ interface ChatDao {
     @Query("DELETE FROM chat WHERE duenyo=:yo") suspend fun borrarDe(yo: String)
 }
 
-@Database(entities = [PlaceEntity::class, TaskEntity::class, VisitEntity::class, ListEntity::class, ChatEntity::class], version = 4, exportSchema = false)
+@Database(entities = [PlaceEntity::class, TaskEntity::class, VisitEntity::class, ListEntity::class, ChatEntity::class], version = 5, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun places(): PlaceDao
     abstract fun tasks(): TaskDao
@@ -141,6 +144,10 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        val MIGRACION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("ALTER TABLE tasks ADD COLUMN detalle TEXT NOT NULL DEFAULT ''") }
+        }
+
         @Volatile private var inst: AppDb? = null
         fun get(c: Context): AppDb = inst ?: synchronized(this) {
             inst ?: run {
@@ -148,7 +155,7 @@ abstract class AppDb : RoomDatabase() {
                 // SQLCipher: la base está cifrada con una clave guardada en EncryptedSharedPreferences (Keystore).
                 Room.databaseBuilder(c.applicationContext, AppDb::class.java, "acompanante_enc.db")
                     .openHelperFactory(SupportOpenHelperFactory(Secure.dbKey(c.applicationContext)))
-                    .addMigrations(MIGRACION_3_4)
+                    .addMigrations(MIGRACION_3_4, MIGRACION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
             }.also { inst = it }
