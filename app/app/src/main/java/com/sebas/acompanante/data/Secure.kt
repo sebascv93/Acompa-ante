@@ -149,6 +149,8 @@ var huellaActivada: Boolean
     var chatUltimo: String get() = s.getString("chatUlt", "") ?: ""; set(v) = s.edit().putString("chatUlt", v).apply()
     var chatUltimoTexto: String get() = s.getString("chatUltTxt", "") ?: ""; set(v) = s.edit().putString("chatUltTxt", v).apply()
     /** v3: la guía de batería de Samsung ya se mostró y el usuario dijo «Hecho». */
+    /** v3: marca de tiempo (ISO) del último aviso de cercanía ya mostrado. */
+    var cercaniaUltimo: String get() = s.getString("cercUlt", "") ?: ""; set(v) = s.edit().putString("cercUlt", v).apply()
     var guiaBateriaHecha: Boolean get() = plain.getBoolean("guiaBat", false); set(v) = plain.edit().putBoolean("guiaBat", v).apply()
 }
 

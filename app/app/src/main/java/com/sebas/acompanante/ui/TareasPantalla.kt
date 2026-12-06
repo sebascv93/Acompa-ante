@@ -25,6 +25,8 @@ import com.sebas.acompanante.data.*
 import com.sebas.acompanante.logic.*
 import com.sebas.acompanante.net.Backends
 import com.sebas.acompanante.net.TareasBackend
+import com.sebas.acompanante.net.GruposSupabase
+import com.sebas.acompanante.sensors.SyncTareas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,7 +54,17 @@ fun Tareas() {
     var aMano by remember { mutableStateOf(false) }
     var aviso by remember { mutableStateOf("") }
     val nombreSitio = sitios.associate { it.id to it.nombre }
-    val filas = tareas.map { FilaTarea(it.id, it.texto, !it.pendiente, nombreSitio[it.idSitio] ?: if (it.idSitio.isBlank()) "Sin sitio" else "Sitio borrado", sitioId = it.idSitio) }
+    val filas = tareas.filter { it.estado != "cancelada" }.map { FilaTarea(it.id, it.texto, !it.pendiente, nombreSitio[it.idSitio] ?: if (it.idSitio.isBlank()) "Sin sitio" else "Sitio borrado", it.detalle, it.idSitio) }
+    // v3: tareas del servidor (mías, para mí y compartidas del grupo) y grupos para asignar.
+    var grupos by remember { mutableStateOf(emptyList<Grupo>()) }
+    LaunchedEffect(Unit) {
+        if (!s.asistenteDemo && s.sbAccess.isNotBlank()) withContext(Dispatchers.IO) {
+            val g = GruposSupabase(s)
+            runCatching { SyncTareas.desdeServidor(c, g.misTareas()) }
+            runCatching { grupos = g.misGrupos() }
+        }
+    }
+    var grupoSel by remember { mutableStateOf<String?>(null) }; var asignadoSel by remember { mutableStateOf<String?>(null) }
 
     fun remoto(id: String, f: TareasBackend.() -> Unit) { if (ChatLogica.esUuid(id)) scope.launch(Dispatchers.IO) { runCatching { tareasRemotas.f() }.onFailure { aviso = "Cambio guardado solo en este móvil: ${it.message}" } } }
 
@@ -66,10 +78,14 @@ fun Tareas() {
         onSitio = { f, sid -> scope.launch(Dispatchers.IO) { AppDb.get(c).tasks().asignar(f.id, sid.orEmpty()) }; remoto(f.id) { asignarSitio(f.id, sid) } },
         onBorrar = { f -> scope.launch(Dispatchers.IO) { AppDb.get(c).tasks().borrar(f.id) }; remoto(f.id) { borrar(f.id) } },
     )
-    if (aMano) DialogoTareaAMano(sitios.map { it.id to it.nombre }, { aMano = false }) { t, sid ->
+    if (aMano) DialogoTareaAMano(sitios.map { it.id to it.nombre }, { aMano = false }, extra = {
+        if (grupos.isNotEmpty()) SelectorPersona(grupos, s.cuentaId, grupoSel, asignadoSel) { gId, aId -> grupoSel = gId; asignadoSel = aId }
+    }) { t, sid ->
         aMano = false
+        val gId = grupoSel; val aId = asignadoSel; grupoSel = null; asignadoSel = null
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { tareasRemotas.crear(t, sid, "app") } }
+            // Para una persona: grupo + asignado. Para todo el grupo: compartida (sin asignado). El sitio solo lo ve quien lo creó.
+            val r = withContext(Dispatchers.IO) { runCatching { tareasRemotas.crear(t, sid, "app", aId, gId, gId != null && aId == null) } }
             val id = r.getOrNull() ?: ("loc_" + java.util.UUID.randomUUID())
             AlmacenRoom(c).anadida(id, t, sid, if (r.isSuccess) "app" else "local")
             aviso = if (r.isSuccess) "" else "Tarea guardada solo en este móvil: ${r.exceptionOrNull()?.message}"
@@ -215,4 +231,18 @@ fun DialogoTareaAMano(sitios: List<Pair<String, String>>, onCerrar: () -> Unit, 
             }
             extra()
         } })
+}
+
+/** Para quién es la tarea: solo para mí, para una persona de un grupo, o compartida con todo el grupo (se completa una vez). */
+@Composable
+fun SelectorPersona(grupos: List<Grupo>, yo: String, grupo: String?, asignado: String?, onCambio: (String?, String?) -> Unit) {
+    Text("Para quién", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(grupo == null, { onCambio(null, null) }, { Text("Solo para mí") })
+        grupos.forEach { g ->
+            FilterChip(grupo == g.id && asignado == null, { onCambio(g.id, null) }, { Text("Todo «${g.nombre}»") })
+            g.miembros.filter { it.id != yo }.forEach { m -> FilterChip(grupo == g.id && asignado == m.id, { onCambio(g.id, m.id) }, { Text(m.nombre.ifBlank { m.usuario }) }) }
+        }
+    }
+    if (grupo != null) Text(if (asignado == null) "La verá todo el grupo y la puede completar cualquiera (una sola vez)." else "Solo la veréis tú y esa persona.", color = Pal.suave, style = MaterialTheme.typography.bodySmall)
 }
