@@ -1,0 +1,106 @@
+{
+  "_nota": "App → GET /rest/v1/chat_mensajes?select=id,usuario_id,origen,tipo,texto,propuestas,estado,en_respuesta_a,id_cliente,fuera_de_tema,creado,actualizado&order=creado.asc (Accept-Profile: acompanante). Pide columnas explícitas. select=* también está permitido: la RLS limita a sus filas y chat_intentos no está en esta tabla. Lo que ve el usuario tras la conversación de los otros ejemplos y tras aceptar p2.",
+  "filas": [
+    {
+      "id": "00000001-1111-4111-8111-000000000001",
+      "tipo": "mensaje",
+      "texto": "Hola, ¿qué tal?",
+      "creado": "2026-12-06T10:15:00+01:00",
+      "estado": "atendido",
+      "origen": "app",
+      "id_cliente": "app-0001",
+      "propuestas": [],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a",
+      "actualizado": "2026-12-06T10:15:00+01:00",
+      "fuera_de_tema": false,
+      "en_respuesta_a": null
+    },
+    {
+      "id": "00000006-1111-4111-8111-000000000006",
+      "tipo": "respuesta",
+      "texto": "¡Hola! Puedo ayudarte con tus tareas, sitios y recordatorios. ¿Qué quieres apuntar?",
+      "creado": "2026-12-06T10:15:06+01:00",
+      "estado": "atendido",
+      "origen": "bot",
+      "id_cliente": null,
+      "propuestas": [],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a",
+      "actualizado": "2026-12-06T10:15:06+01:00",
+      "fuera_de_tema": false,
+      "en_respuesta_a": "00000001-1111-4111-8111-000000000001"
+    },
+    {
+      "id": "00000003-1111-4111-8111-000000000003",
+      "tipo": "mensaje",
+      "texto": "Apunta: comprar pan en el súper. Y me estoy quedando sin café",
+      "creado": "2026-12-06T10:16:00+01:00",
+      "estado": "atendido",
+      "origen": "app",
+      "id_cliente": "app-0002",
+      "propuestas": [],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a",
+      "actualizado": "2026-12-06T10:16:00+01:00",
+      "fuera_de_tema": false,
+      "en_respuesta_a": null
+    },
+    {
+      "id": "00000005-1111-4111-8111-000000000005",
+      "tipo": "respuesta",
+      "texto": "Apuntado: comprar pan en el Súper Mercadona. ¿Quieres que añada también comprar café?",
+      "creado": "2026-12-06T10:16:06+01:00",
+      "estado": "atendido",
+      "origen": "bot",
+      "id_cliente": null,
+      "propuestas": [
+        {
+          "id": "p1",
+          "texto": "Comprar pan",
+          "estado": "pendiente",
+          "sitio_id": "5a5a5a5a-0000-4000-8000-00000000005a",
+          "confirmada": true,
+          "sitio_nombre": "Súper Mercadona"
+        },
+        {
+          "id": "p2",
+          "texto": "Comprar café",
+          "estado": "aceptada",
+          "sitio_id": "5a5a5a5a-0000-4000-8000-00000000005a",
+          "confirmada": false,
+          "sitio_nombre": "Súper Mercadona"
+        }
+      ],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a",
+      "actualizado": "2026-12-06T10:16:06+01:00",
+      "fuera_de_tema": false,
+      "en_respuesta_a": "00000003-1111-4111-8111-000000000003"
+    },
+    {
+      "id": "00000004-1111-4111-8111-000000000004",
+      "tipo": "mensaje",
+      "texto": "Cuéntame un chiste",
+      "creado": "2026-12-06T10:17:00+01:00",
+      "estado": "rechazado",
+      "origen": "app",
+      "id_cliente": "app-0003",
+      "propuestas": [],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a",
+      "actualizado": "2026-12-06T10:17:00+01:00",
+      "fuera_de_tema": true,
+      "en_respuesta_a": null
+    },
+    {
+      "id": "00000007-1111-4111-8111-000000000007",
+      "tipo": "respuesta",
+      "texto": "Lo siento, solo puedo ayudarte con lo que hace Acompañante: tareas, sitios, grupos, recordatorios, el despertador y cómo usar la aplicación. ¿Te ayudo con algo de eso?",
+      "creado": "2026-12-06T10:17:06+01:00",
+      "estado": "atendido",
+      "origen": "bot",
+      "id_cliente": null,
+      "propuestas": [],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a",
+      "actualizado": "2026-12-06T10:17:06+01:00",
+      "fuera_de_tema": true,
+      "en_respuesta_a": "00000004-1111-4111-8111-000000000004"
+    }
+  ]
+}

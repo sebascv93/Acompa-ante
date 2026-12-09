@@ -1,0 +1,19 @@
+{
+  "_nota": "App → RPC acompanante.enviar_mensaje (PostgREST: POST /rest/v1/rpc/enviar_mensaje, cabeceras Content-Profile: acompanante, Authorization: Bearer <JWT del usuario>). Datos ficticios.",
+  "peticion": {
+    "p_texto": "Apunta: comprar pan en el súper. Y me estoy quedando sin café",
+    "p_id_cliente": "app-0002"
+  },
+  "respuesta": {
+    "id": "00000003-1111-4111-8111-000000000003",
+    "estado": "nuevo",
+    "duplicado": false,
+    "respuesta": null
+  },
+  "respuesta_si_se_repite_el_id_cliente": {
+    "id": "00000003-1111-4111-8111-000000000003",
+    "estado": "nuevo",
+    "duplicado": true,
+    "respuesta": null
+  }
+}

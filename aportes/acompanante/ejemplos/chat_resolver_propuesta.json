@@ -1,0 +1,15 @@
+{
+  "_nota": "App → el usuario pulsa Añadir en la propuesta p2. Después la app inserta la tarea en acompanante.tareas con origen 'chat'. Para «Deshacer» de una confirmada: p_aceptada=false y la app borra la tarea que creó.",
+  "peticion": {
+    "p_mensaje": "<id de la fila del bot que trae las propuestas>",
+    "p_id_propuesta": "p2",
+    "p_aceptada": true
+  },
+  "respuesta": null,
+  "insert_tarea": {
+    "duenyo": "0a0a0a0a-0000-4000-8000-00000000000a",
+    "texto": "Comprar café",
+    "sitio_id": "5a5a5a5a-0000-4000-8000-00000000005a",
+    "origen": "chat"
+  }
+}

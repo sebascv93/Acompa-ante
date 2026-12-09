@@ -1,0 +1,48 @@
+{
+  "_nota": "Bot → respuesta con propuestas. Forma recomendada (A7): bot_responder_b64 con la carga en base64. Equivale a bot_responder(p_mensaje, p_texto, p_propuestas).",
+  "carga_json": {
+    "mensaje": "00000003-1111-4111-8111-000000000003",
+    "texto": "Apuntado: comprar pan en el Súper Mercadona. ¿Quieres que añada también comprar café?",
+    "propuestas": [
+      {
+        "id": "p1",
+        "texto": "Comprar pan",
+        "sitio_id": "5a5a5a5a-0000-4000-8000-00000000005a",
+        "sitio_nombre": "Súper Mercadona",
+        "confirmada": true,
+        "estado": "pendiente"
+      },
+      {
+        "id": "p2",
+        "texto": "Comprar café",
+        "sitio_id": "5a5a5a5a-0000-4000-8000-00000000005a",
+        "sitio_nombre": "Súper Mercadona",
+        "confirmada": false,
+        "estado": "pendiente"
+      }
+    ]
+  },
+  "sql": "select acompanante.bot_responder_b64('eyJtZW5zYWplIjoiMDAwMDAwMDMtMTExMS00MTExLTgxMTEtMDAwMDAwMDAwMDAzIiwidGV4dG8iOiJBcHVudGFkbzogY29tcHJhciBwYW4gZW4gZWwgU8O6cGVyIE1lcmNhZG9uYS4gwr9RdWllcmVzIHF1ZSBhw7FhZGEgdGFtYmnDqW4gY29tcHJhciBjYWbDqT8iLCJwcm9wdWVzdGFzIjpbeyJpZCI6InAxIiwidGV4dG8iOiJDb21wcmFyIHBhbiIsInNpdGlvX2lkIjoiNWE1YTVhNWEtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDVhIiwic2l0aW9fbm9tYnJlIjoiU8O6cGVyIE1lcmNhZG9uYSIsImNvbmZpcm1hZGEiOnRydWUsImVzdGFkbyI6InBlbmRpZW50ZSJ9LHsiaWQiOiJwMiIsInRleHRvIjoiQ29tcHJhciBjYWbDqSIsInNpdGlvX2lkIjoiNWE1YTVhNWEtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDVhIiwic2l0aW9fbm9tYnJlIjoiU8O6cGVyIE1lcmNhZG9uYSIsImNvbmZpcm1hZGEiOmZhbHNlLCJlc3RhZG8iOiJwZW5kaWVudGUifV19');",
+  "equivalente": {
+    "p_mensaje": "00000003-1111-4111-8111-000000000003",
+    "p_texto": "Apuntado: comprar pan en el Súper Mercadona. ¿Quieres que añada también comprar café?",
+    "p_propuestas": [
+      {
+        "id": "p1",
+        "texto": "Comprar pan",
+        "sitio_id": "5a5a5a5a-0000-4000-8000-00000000005a",
+        "sitio_nombre": "Súper Mercadona",
+        "confirmada": true,
+        "estado": "pendiente"
+      },
+      {
+        "id": "p2",
+        "texto": "Comprar café",
+        "sitio_id": "5a5a5a5a-0000-4000-8000-00000000005a",
+        "sitio_nombre": "Súper Mercadona",
+        "confirmada": false,
+        "estado": "pendiente"
+      }
+    ]
+  }
+}

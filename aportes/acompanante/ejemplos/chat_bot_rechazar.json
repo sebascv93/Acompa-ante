@@ -1,0 +1,5 @@
+{
+  "_nota": "Bot → fuera de tema que no cazó la capa 1. Inserta la respuesta fija y deja el original en 'rechazado'.",
+  "sql": "select acompanante.bot_rechazar('<id del mensaje de la app, tal cual vino en bot_pendientes>');",
+  "respuesta_que_ve_la_app": "Lo siento, solo puedo ayudarte con lo que hace Acompañante: tareas, sitios, grupos, recordatorios, el despertador y cómo usar la aplicación. ¿Te ayudo con algo de eso?"
+}

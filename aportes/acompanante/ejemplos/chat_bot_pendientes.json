@@ -1,0 +1,73 @@
+{
+  "_nota": "Bot → select acompanante.bot_pendientes(10). Lote real generado en local (ids y fechas normalizados). Sin coordenadas.",
+  "respuesta": [
+    {
+      "id": "00000001-1111-4111-8111-000000000001",
+      "texto": "Hola, ¿qué tal?",
+      "creado": "2026-12-06T10:15:00+01:00",
+      "nombre": "Sebas",
+      "usuario": "sebas",
+      "contexto": {
+        "sitios": [
+          {
+            "id": "5c5c5c5c-0000-4000-8000-00000000005c",
+            "tipo": "familia",
+            "nombre": "Casa de papá",
+            "persona": "Papá",
+            "radio_m": 1000
+          },
+          {
+            "id": "5a5a5a5a-0000-4000-8000-00000000005a",
+            "tipo": "super",
+            "nombre": "Súper Mercadona",
+            "persona": "",
+            "radio_m": 1000
+          }
+        ],
+        "tareas_pendientes": [
+          {
+            "id": "00000002-1111-4111-8111-000000000002",
+            "texto": "Llevarle el táper a papá",
+            "sitio_id": "5c5c5c5c-0000-4000-8000-00000000005c"
+          }
+        ]
+      },
+      "historial": [],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a"
+    },
+    {
+      "id": "00000003-1111-4111-8111-000000000003",
+      "texto": "Apunta: comprar pan en el súper. Y me estoy quedando sin café",
+      "creado": "2026-12-06T10:15:00+01:00",
+      "nombre": "Sebas",
+      "usuario": "sebas",
+      "contexto": {
+        "sitios": [
+          {
+            "id": "5c5c5c5c-0000-4000-8000-00000000005c",
+            "tipo": "familia",
+            "nombre": "Casa de papá",
+            "persona": "Papá",
+            "radio_m": 1000
+          },
+          {
+            "id": "5a5a5a5a-0000-4000-8000-00000000005a",
+            "tipo": "super",
+            "nombre": "Súper Mercadona",
+            "persona": "",
+            "radio_m": 1000
+          }
+        ],
+        "tareas_pendientes": [
+          {
+            "id": "00000002-1111-4111-8111-000000000002",
+            "texto": "Llevarle el táper a papá",
+            "sitio_id": "5c5c5c5c-0000-4000-8000-00000000005c"
+          }
+        ]
+      },
+      "historial": [],
+      "usuario_id": "0a0a0a0a-0000-4000-8000-00000000000a"
+    }
+  ]
+}
